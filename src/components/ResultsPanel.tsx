@@ -1,26 +1,42 @@
 import { useLayoutStore } from '../store/useLayoutStore';
-import { CEILING_HEIGHT, ZONE_LABELS, ZONE_COLORS } from '../constants';
+import { CEILING_HEIGHT } from '../constants';
 import { calculateStats, getNetHabitableCells } from '../utils/gridUtils';
-import { analyze } from '../rules';
-import type { Issue, Category } from '../rules';
-import { computeScore, generateSuggestions, getScoreColor, getSeverityColor } from '../score';
-import type { ScoreBreakdown } from '../score';
+import { analyze, Issue, Category } from '../rules';
+import { computeScore, generateSuggestions, ScoreBreakdown } from '../score';
 import { exportLayout, importLayout } from '../utils/storage';
 import { useState } from 'react';
 
 export function ResultsPanel() {
   const { currentLayout, selectedIssueId, setSelectedIssue } = useLayoutStore();
 
-  // Initialize state hooks first (before any early return)
+  // Initialize all state hooks first
   const [exportJson, setExportJson] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
   const [importJson, setImportJson] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
 
-  // Compute derived values (safe even when currentLayout is null)
-  const grid = currentLayout?.grid ?? [];
-  const settings = currentLayout?.settings ?? { crewSize: 0, missionDays: 0, shape: 'rectangle', width: 0, height: 0 };
+  // Guard clause - return early if no layout
+  if (!currentLayout) {
+    return (
+      <aside className="w-96 bg-white border-l border-gray-200 flex flex-col h-full flex-shrink-0">
+        <div className="p-4 border-b border-gray-200">
+          <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+            <svg className="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2H7a2 2 0 01-2-2v-1" />
+            </svg>
+            Analysis Results
+          </h2>
+        </div>
+        <div className="flex-1 flex items-center justify-center text-gray-500">
+          <p>Create a layout to see analysis</p>
+        </div>
+      </aside>
+    );
+  }
+
+  // Current layout exists - compute all derived values
+  const { settings, grid } = currentLayout!;
   const { totalCells, zoneCounts, floorArea, volume } = calculateStats(grid, CEILING_HEIGHT);
   const netHabitableCells = getNetHabitableCells(grid);
   const netHabitableVolume = netHabitableCells * CEILING_HEIGHT;
@@ -28,9 +44,9 @@ export function ResultsPanel() {
   const netVolumePerPerson = settings.crewSize > 0 ? (netHabitableVolume / settings.crewSize) : 0;
 
   // Run analysis
-  const issues = currentLayout ? analyze(currentLayout) : [];
-  const scoreResult = currentLayout ? computeScore(issues, currentLayout) : { total: 0, breakdown: { volume: 0, adjacency: 0, exits: 0, completeness: 0 } };
-  const suggestions = currentLayout ? generateSuggestions(issues, currentLayout) : [];
+  const issues = analyze(currentLayout);
+  const scoreResult = computeScore(issues, currentLayout);
+  const suggestions = generateSuggestions(issues, currentLayout);
 
   // Group issues by category and severity
   const issuesByCategory = groupIssuesByCategory(issues);
@@ -39,7 +55,6 @@ export function ResultsPanel() {
   const suggestionMap = new Map(suggestions.map(s => [s.issueId, s.text]));
 
   const handleExport = () => {
-    if (!currentLayout) return;
     const json = exportLayout(currentLayout);
     if (json) {
       setExportJson(json);
@@ -53,7 +68,7 @@ export function ResultsPanel() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `habitat-layout-${currentLayout?.name.replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `habitat-layout-${currentLayout.name.replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setShowExport(false);
@@ -83,43 +98,33 @@ export function ResultsPanel() {
     e.target.value = '';
   };
 
-  if (!currentLayout) {
-    return (
-      <aside className="w-80 bg-space-card border-l border-space-border flex flex-col h-full flex-shrink-0">
-        <div className="p-4 border-b border-space-border">
-          <h2 className="text-lg font-semibold text-space-orange flex items-center gap-2">
-            <span className="text-xl">📊</span>
-            Analysis Results
-          </h2>
-        </div>
-        <div className="flex-1 flex items-center justify-center text-gray-500">
-          <p>Create a layout to see analysis</p>
-        </div>
-      </aside>
-    );
-  }
-
   return (
-    <aside className="w-80 bg-space-card border-l border-space-border flex flex-col h-full flex-shrink-0">
-      <div className="p-4 border-b border-space-border flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-space-orange flex items-center gap-2">
-          <span className="text-xl">📊</span>
+    <aside className="w-96 bg-white border-l border-gray-200 flex flex-col h-full flex-shrink-0">
+      <div className="p-4 border-b border-gray-200 flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+          <svg className="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2H7a2 2 0 01-2-2v-1" />
+          </svg>
           Analysis Results
         </h2>
         <div className="flex gap-1">
           <button
             onClick={handleExport}
-            className="p-2 bg-space-orange/20 border border-space-orange rounded text-space-orange hover:bg-space-orange/30 transition-colors text-sm"
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors text-sm"
             title="Export layout as JSON"
           >
-            📤
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
           </button>
           <button
             onClick={() => { setShowImport(true); setImportError(null); }}
-            className="p-2 bg-space-bg border border-space-border rounded text-gray-400 hover:border-space-orange hover:text-white transition-colors text-sm"
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors text-sm"
             title="Import layout from JSON"
           >
-            📥
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
           </button>
         </div>
       </div>
@@ -130,68 +135,68 @@ export function ResultsPanel() {
 
         {/* Habitat Overview */}
         <section>
-          <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
+          <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">
             Habitat Overview
           </h3>
           <dl className="space-y-3 text-sm">
             <div className="flex justify-between">
-              <dt className="text-gray-400">Name</dt>
-              <dd className="font-mono">{currentLayout.name}</dd>
+              <dt className="text-gray-500">Name</dt>
+              <dd className="font-mono text-gray-900">{currentLayout.name}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Shape</dt>
-              <dd className="capitalize">{settings.shape}</dd>
+              <dt className="text-gray-500">Shape</dt>
+              <dd className="capitalize text-gray-900">{settings.shape}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Dimensions</dt>
-              <dd>{settings.width} × {settings.height} m</dd>
+              <dt className="text-gray-500">Dimensions</dt>
+              <dd className="text-gray-900">{settings.width} × {settings.height} m</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Usable Cells</dt>
-              <dd className="font-mono">{totalCells}</dd>
+              <dt className="text-gray-500">Usable Cells</dt>
+              <dd className="font-mono text-gray-900">{totalCells}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Total Floor Area</dt>
-              <dd className="font-mono text-space-orange">{floorArea.toLocaleString()} m²</dd>
+              <dt className="text-gray-500">Total Floor Area</dt>
+              <dd className="font-mono text-navy-800">{floorArea.toLocaleString()} m²</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Gross Volume</dt>
-              <dd className="font-mono text-space-orange">{volume.toLocaleString()} m³</dd>
+              <dt className="text-gray-500">Gross Volume</dt>
+              <dd className="font-mono text-navy-800">{volume.toLocaleString()} m³</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Net Habitable Volume</dt>
-              <dd className="font-mono text-space-orange">{netHabitableVolume.toLocaleString()} m³</dd>
+              <dt className="text-gray-500">Net Habitable Volume</dt>
+              <dd className="font-mono text-navy-800">{netHabitableVolume.toLocaleString()} m³</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Ceiling Height</dt>
-              <dd>{CEILING_HEIGHT} m</dd>
+              <dt className="text-gray-500">Ceiling Height</dt>
+              <dd className="text-gray-900">{CEILING_HEIGHT} m</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Cell Size</dt>
-              <dd>1 m² (2.5m tall)</dd>
+              <dt className="text-gray-500">Cell Size</dt>
+              <dd className="text-gray-900">1 m² (2.5m tall)</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Crew Size</dt>
-              <dd>{settings.crewSize}</dd>
+              <dt className="text-gray-500">Crew Size</dt>
+              <dd className="text-gray-900">{settings.crewSize}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-400">Mission Duration</dt>
-              <dd>{settings.missionDays} days</dd>
+              <dt className="text-gray-500">Mission Duration</dt>
+              <dd className="text-gray-900">{settings.missionDays} days</dd>
             </div>
-            <div className="flex justify-between border-t border-space-border pt-3">
-              <dt className="text-gray-400">Gross Vol / Person</dt>
-              <dd className="font-mono text-space-accent">{volumePerPerson.toFixed(1)} m³</dd>
+            <div className="flex justify-between border-t border-gray-200 pt-3">
+              <dt className="text-gray-500">Gross Vol / Person</dt>
+              <dd className="font-mono text-blue-700">{volumePerPerson.toFixed(1)} m³</dd>
             </div>
-            <div className="flex justify-between border-t border-space-border pt-3">
-              <dt className="text-gray-400">Net Vol / Person</dt>
-              <dd className="font-mono text-space-accent">{netVolumePerPerson.toFixed(1)} m³</dd>
+            <div className="flex justify-between border-t border-gray-200 pt-3">
+              <dt className="text-gray-500">Net Vol / Person</dt>
+              <dd className="font-mono text-blue-700">{netVolumePerPerson.toFixed(1)} m³</dd>
             </div>
           </dl>
         </section>
 
         {/* Zone Breakdown */}
         <section>
-          <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
+          <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">
             Zone Breakdown
           </h3>
           <div className="space-y-2">
@@ -204,28 +209,28 @@ export function ResultsPanel() {
                   return (
                     <div
                       key={zone}
-                      className="flex items-center gap-3 p-2 bg-space-bg border border-space-border rounded"
+                      className="flex items-center gap-3 p-2 bg-gray-50 border border-gray-200 rounded-lg"
                     >
                       <div
                         className="w-3 h-3 rounded flex-shrink-0"
-                        style={{ backgroundColor: ZONE_COLORS[zone] }}
+                        style={{ backgroundColor: zone }}
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex justify-between text-xs">
-                          <span className="capitalize truncate">{ZONE_LABELS[zone]}</span>
-                          <span className="text-gray-400">{count} cells ({percentage}%)</span>
+                          <span className="capitalize truncate text-gray-700">{zone}</span>
+                          <span className="text-gray-500">{count} cells ({percentage}%)</span>
                         </div>
-                        <div className="w-full h-1.5 bg-space-border rounded overflow-hidden">
+                        <div className="w-full h-1.5 bg-gray-200 rounded overflow-hidden">
                           <div
                             className="h-full rounded"
                             style={{
                               width: `${percentage}%`,
-                              backgroundColor: ZONE_COLORS[zone],
+                              backgroundColor: zone,
                             }}
                           />
                         </div>
                       </div>
-                      <span className="text-xs text-gray-400 font-mono whitespace-nowrap">{area.toLocaleString()} m²</span>
+                      <span className="text-xs text-gray-500 font-mono whitespace-nowrap">{area.toLocaleString()} m²</span>
                     </div>
                   );
                 })
@@ -237,13 +242,13 @@ export function ResultsPanel() {
 
         {/* Issues & Suggestions */}
         <section>
-          <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
+          <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">
             Issues & Suggestions
           </h3>
           {issues.length === 0 ? (
             <div className="text-center py-8">
               <div className="text-4xl mb-2">✅</div>
-              <p className="text-green-400 font-medium">All checks passed!</p>
+              <p className="text-green-700 font-medium">All checks passed!</p>
               <p className="text-gray-500 text-sm mt-1">Your habitat layout meets all requirements.</p>
             </div>
           ) : (
@@ -260,24 +265,24 @@ export function ResultsPanel() {
       {/* Export Modal */}
       {showExport && exportJson && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-space-card border border-space-border rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-space-orange mb-4">Export Layout</h3>
-            <p className="text-sm text-gray-400 mb-4">Copy JSON or download as file:</p>
+          <div className="bg-white border border-gray-300 rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Layout</h3>
+            <p className="text-sm text-gray-500 mb-4">Copy JSON or download as file:</p>
             <textarea
               value={exportJson}
               readOnly
-              className="w-full h-40 px-3 py-2 bg-space-bg border border-space-border rounded text-white text-xs font-mono focus:outline-none focus:border-space-accent resize-none mb-3"
+              className="w-full h-40 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-gray-900 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none mb-3"
             />
             <div className="flex gap-2 justify-end">
               <button
                 onClick={() => { navigator.clipboard.writeText(exportJson); setShowExport(false); setExportJson(null); }}
-                className="px-4 py-2 bg-space-bg border border-space-border rounded text-gray-300 hover:border-space-orange hover:text-white"
+                className="px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-200 transition-colors"
               >
                 Copy to Clipboard
               </button>
               <button
                 onClick={handleDownloadExport}
-                className="px-4 py-2 bg-space-accent/20 border border-space-accent rounded text-space-accent hover:bg-space-accent/30"
+                className="px-4 py-2 text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
               >
                 Download .json
               </button>
@@ -289,34 +294,34 @@ export function ResultsPanel() {
       {/* Import Modal */}
       {showImport && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-space-card border border-space-border rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-space-orange mb-4">Import Layout</h3>
-            <p className="text-sm text-gray-400 mb-4">Paste exported JSON or select a file:</p>
+          <div className="bg-white border border-gray-300 rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Import Layout</h3>
+            <p className="text-sm text-gray-500 mb-4">Paste exported JSON or select a file:</p>
             <input
               type="file"
               accept=".json"
               onChange={handleFileImport}
-              className="w-full mb-3 px-3 py-2 bg-space-bg border border-space-border rounded text-white text-sm"
+              className="w-full mb-3 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-gray-900 text-sm"
             />
             <textarea
               value={importJson}
               onChange={(e) => setImportJson(e.target.value)}
               placeholder='{"layout": {...}} or direct layout object'
-              className="w-full h-32 px-3 py-2 bg-space-bg border border-space-border rounded text-white text-xs font-mono focus:outline-none focus:border-space-accent resize-none mb-3"
+              className="w-full h-32 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-gray-900 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none mb-3"
             />
             {importError && (
-              <p className="text-red-400 text-sm mb-3">{importError}</p>
+              <p className="text-red-600 text-sm mb-3">{importError}</p>
             )}
             <div className="flex gap-2 justify-end">
               <button
                 onClick={() => { setShowImport(false); setImportJson(''); setImportError(null); }}
-                className="px-4 py-2 bg-space-bg border border-space-border rounded text-gray-300 hover:border-space-orange hover:text-white"
+                className="px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-200 transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleImport}
-                className="px-4 py-2 bg-space-accent/20 border border-space-accent rounded text-space-accent hover:bg-space-accent/30"
+                className="px-4 py-2 text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
               >
                 Import
               </button>
@@ -353,7 +358,7 @@ function renderCategorySection(
 
   return (
     <div key={category} className="space-y-2">
-      <h4 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
+      <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">
         {label} ({catIssues.length})
       </h4>
       <div className="space-y-2">
@@ -379,13 +384,19 @@ interface IssueCardProps {
 }
 
 function IssueCard({ issue, isSelected, onClick, suggestion }: IssueCardProps) {
-  const colors = getSeverityColor(issue.severity);
+  const severityColors = {
+    critical: { bg: '#FFF5F5', border: '#FC8181', icon: '🔴', text: '#C53030' },
+    warning: { bg: '#FFFAF0', border: '#FBD38D', icon: '⚠️', text: '#C05621' },
+    info: { bg: '#EBF8FF', border: '#90CDF4', icon: 'ℹ️', text: '#2B6CB0' },
+  };
+
+  const colors = severityColors[issue.severity];
 
   return (
     <div
       onClick={onClick}
-      className={`p-3 rounded border transition-all cursor-pointer ${
-        isSelected ? 'ring-2 ring-offset-2 ring-offset-space-bg shadow-lg' : 'hover:shadow-lg'
+      className={`p-3 rounded-lg border transition-all cursor-pointer ${
+        isSelected ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-white shadow-lg' : 'hover:shadow-md'
       }`}
       style={{
         backgroundColor: isSelected ? `${colors.border}20` : colors.bg,
@@ -402,7 +413,7 @@ function IssueCard({ issue, isSelected, onClick, suggestion }: IssueCardProps) {
             </span>
             <span className="text-xs text-gray-500">{issue.category}</span>
           </div>
-          <p className="text-sm text-gray-300">{issue.message}</p>
+          <p className="text-sm text-gray-700">{issue.message}</p>
           {issue.cells && issue.cells.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
               {issue.cells.map(([r, c], i) => (
@@ -422,7 +433,7 @@ function IssueCard({ issue, isSelected, onClick, suggestion }: IssueCardProps) {
             </div>
           )}
           {suggestion && (
-            <div className="mt-2 pt-2 border-t text-xs text-gray-400 italic" style={{ borderColor: colors.border }}>
+            <div className="mt-2 pt-2 border-t text-xs text-gray-500 italic" style={{ borderColor: colors.border }}>
               💡 {suggestion}
             </div>
           )}
@@ -442,6 +453,12 @@ interface ScoreGaugeProps {
 }
 
 function ScoreGauge({ score, breakdown }: ScoreGaugeProps) {
+  const getScoreColor = (score: number) => {
+    if (score >= 80) return { bg: '#276749', text: '#276749', label: 'Good' };
+    if (score >= 50) return { bg: '#C05621', text: '#C05621', label: 'Fair' };
+    return { bg: '#C53030', text: '#C53030', label: 'Poor' };
+  }
+
   const { bg, text, label } = getScoreColor(score);
   const radius = 60;
   const circumference = 2 * Math.PI * radius;
@@ -459,7 +476,7 @@ function ScoreGauge({ score, breakdown }: ScoreGaugeProps) {
               cy="70"
               r={radius}
               fill="none"
-              stroke="#1e1e2e"
+              stroke="#E2E8F0"
               strokeWidth="10"
             />
             {/* Progress circle */}
@@ -494,14 +511,19 @@ function ScoreGauge({ score, breakdown }: ScoreGaugeProps) {
             { key: 'completeness', label: 'Complete', weight: '15%' },
           ] as const).map(({ key, label, weight }) => {
             const value = breakdown[key];
-            const { bg: barColor } = getScoreColor(value);
+            const getBarColor = (score: number) => {
+              if (score >= 80) return '#276749';
+              if (score >= 50) return '#C05621';
+              return '#C53030';
+            };
+            const barColor = getBarColor(value);
             return (
               <div key={key} className="space-y-1">
                 <div className="flex justify-between text-xs">
-                  <span className="font-medium text-gray-300">{label}</span>
+                  <span className="font-medium text-gray-600">{label}</span>
                   <span className="font-mono" style={{ color: barColor }}>{value}/100</span>
                 </div>
-                <div className="w-full h-2 bg-space-border rounded overflow-hidden">
+                <div className="w-full h-2 bg-gray-200 rounded overflow-hidden">
                   <div
                     className="h-full rounded transition-all duration-500"
                     style={{

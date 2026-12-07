@@ -45,23 +45,22 @@ export function Grid() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [setSelectedZoneByIndex, selectEraser]);
 
-  // Early return if no layout - avoids TypeScript issues with null checks
+  const gridRef = useRef<HTMLDivElement>(null);
+  const boundsRef = useRef<{ minX: number; maxX: number; minY: number; maxY: number } | null>(null);
+
+  // Early return if no layout
   if (!currentLayout) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-space-bg">
+      <div className="flex-1 flex items-center justify-center bg-gray-50">
         <div className="text-center text-gray-500">
-          <div className="text-6xl mb-4">🏠</div>
-          <p className="text-lg">Click "New Layout" to start</p>
+          <div className="text-6xl mb-4">🏗️</div>
+          <p className="text-lg text-gray-600">Click "New Layout" to start</p>
         </div>
       </div>
     );
   }
 
-  const gridRef = useRef<HTMLDivElement>(null);
-  const boundsRef = useRef<{ minX: number; maxX: number; minY: number; maxY: number } | null>(null);
-
-  // Compute bounds and stats even when no layout (will be empty)
-  const bounds = currentLayout?.grid.reduce(
+  const bounds = currentLayout.grid.reduce(
     (acc: { minX: number; maxX: number; minY: number; maxY: number }, row, y) => {
       row.forEach((cell, x) => {
         if (cell !== 'void') {
@@ -81,12 +80,9 @@ export function Grid() {
   const gridWidth = hasContent ? bounds.maxX - bounds.minX + 1 : GRID_SIZE;
   const gridHeight = hasContent ? bounds.maxY - bounds.minY + 1 : GRID_SIZE;
 
-  const { totalCells, zoneCounts, floorArea, volume } = currentLayout
-    ? calculateStats(currentLayout.grid, CEILING_HEIGHT)
-    : { totalCells: 0, zoneCounts: {}, floorArea: 0, volume: 0 };
-  const netHabitableCells = currentLayout ? getNetHabitableCells(currentLayout.grid) : 0;
+  const { totalCells, zoneCounts, floorArea, volume } = calculateStats(currentLayout.grid, CEILING_HEIGHT);
+  const netHabitableCells = getNetHabitableCells(currentLayout.grid);
   const netHabitableVolume = netHabitableCells * CEILING_HEIGHT;
-  const netVolumePerPerson = currentLayout?.settings.crewSize > 0 ? netHabitableVolume / currentLayout.settings.crewSize : 0;
 
   // Compute highlighted cells from selected issue
   const highlightedCells = useMemo(() => {
@@ -116,7 +112,7 @@ export function Grid() {
     const cell = getCellFromEvent(e);
     if (!cell) return;
 
-    if (currentLayout?.grid[cell.y]?.[cell.x] === 'void') return;
+    if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
 
     const action = selectedZone ? 'paint' : 'erase';
     startPainting(cell.x, cell.y, action);
@@ -129,7 +125,7 @@ export function Grid() {
     const cell = getCellFromEvent(e);
     if (!cell) return;
 
-    if (currentLayout?.grid[cell.y]?.[cell.x] === 'void') return;
+    if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
 
     continuePainting(cell.x, cell.y);
   };
@@ -148,41 +144,29 @@ export function Grid() {
     e.preventDefault();
     const cell = getCellFromEvent(e);
     if (!cell) return;
-    if (currentLayout?.grid[cell.y]?.[cell.x] === 'void') return;
+    if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
     const { clearCell } = useLayoutStore.getState();
     clearCell(cell.x, cell.y);
   };
 
-  // Render "no layout" state if no currentLayout
-  if (!currentLayout) {
-    return (
-      <div className="flex-1 flex items-center justify-center bg-space-bg">
-        <div className="text-center text-gray-500">
-          <div className="text-6xl mb-4">🏠</div>
-          <p className="text-lg">Click "New Layout" to start</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex-1 flex flex-col bg-space-bg overflow-auto">
-      <div className="flex flex-wrap items-center gap-4 px-4 py-3 bg-space-card border-b border-space-border text-sm font-mono" data-onboarding="grid">
-        <div className="flex items-center gap-2 text-space-orange">
+    <div className="flex-1 flex flex-col bg-gray-50 overflow-auto">
+      <div className="flex flex-wrap items-center gap-4 px-4 py-3 bg-white border-b border-gray-200 text-sm font-mono" data-onboarding="grid">
+        <div className="flex items-center gap-2 text-gray-700">
           <span>📐</span>
           <span>Area: <strong>{floorArea.toLocaleString()}</strong> m²</span>
         </div>
-        <div className="flex items-center gap-2 text-space-accent">
+        <div className="flex items-center gap-2 text-gray-700">
           <span>📦</span>
           <span>Volume: <strong>{volume.toLocaleString()}</strong> m³</span>
         </div>
-        <div className="flex items-center gap-2 text-space-orange/80">
+        <div className="flex items-center gap-2 text-gray-700">
           <span>👥</span>
           <span>Vol/Person: <strong>{currentLayout.settings.crewSize > 0 ? (volume / currentLayout.settings.crewSize).toFixed(1) : 0}</strong> m³</span>
         </div>
-        <div className="flex items-center gap-2 text-space-orange/80">
+        <div className="flex items-center gap-2 text-gray-700">
           <span>🏠</span>
-          <span>Net Vol/Person: <strong>{netVolumePerPerson.toFixed(1)}</strong> m³</span>
+          <span>Net Vol/Person: <strong>{currentLayout.settings.crewSize > 0 ? (netHabitableVolume / currentLayout.settings.crewSize).toFixed(1) : 0}</strong> m³</span>
         </div>
         <div className="flex-1 flex flex-wrap gap-2 justify-end" aria-label="Zone areas">
           {Object.entries(zoneCounts)
@@ -192,7 +176,7 @@ export function Grid() {
                 key={zone}
                 className="px-2 py-1 rounded text-xs border"
                 style={{
-                  backgroundColor: `${zone}20`,
+                  backgroundColor: `${zone}15`,
                   borderColor: zone,
                   color: zone,
                 }}
@@ -239,7 +223,7 @@ export function Grid() {
           )}
         </div>
 
-        <div className="absolute inset-0 pointer-events-none border border-space-border/50" />
+        <div className="absolute inset-0 pointer-events-none border border-gray-300/50" />
       </div>
 
       <Legend zoneCounts={zoneCounts} totalCells={totalCells} />
@@ -258,8 +242,8 @@ function Legend({ zoneCounts, totalCells }: LegendProps) {
   if (usedZones.length === 0) return null;
 
   return (
-    <div className="px-4 py-3 bg-space-card border-t border-space-border">
-      <h4 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-2">Legend</h4>
+    <div className="px-4 py-3 bg-white border-t border-gray-200">
+      <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Legend</h4>
       <div className="flex flex-wrap gap-3 text-xs">
         {usedZones.map((zone) => {
           const count = zoneCounts[zone];
@@ -267,7 +251,7 @@ function Legend({ zoneCounts, totalCells }: LegendProps) {
           return (
             <div
               key={zone}
-              className="flex items-center gap-2 px-2 py-1.5 rounded bg-space-bg border"
+              className="flex items-center gap-2 px-2 py-1.5 rounded bg-gray-50 border"
               style={{ borderColor: zone }}
             >
               <div
@@ -278,7 +262,7 @@ function Legend({ zoneCounts, totalCells }: LegendProps) {
                 <span className="font-medium capitalize truncate" style={{ color: zone }}>
                   {zone}
                 </span>
-                <span className="text-gray-400">{count} cells ({percentage}%)</span>
+                <span className="text-gray-500">{count} cells ({percentage}%)</span>
               </div>
             </div>
           );

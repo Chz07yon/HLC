@@ -1,7 +1,7 @@
 import { useLayoutStore } from '../store/useLayoutStore';
 import type { SavedLayout } from '../types';
 import { analyze } from '../rules';
-import { computeScore, getScoreColor } from '../score';
+import { computeScore } from '../score';
 import { calculateStats, getNetHabitableCells } from '../utils/gridUtils';
 import { CEILING_HEIGHT } from '../constants';
 import { GridCell } from './GridCell';
@@ -64,21 +64,23 @@ export function CompareModal({ isOpen, onClose }: CompareModalProps) {
   const handleSelectB = (layout: SavedLayout) => setCompareLayoutB(layout);
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-space-card border border-space-border rounded-lg w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white border border-gray-300 rounded-lg w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="p-4 border-b border-space-border flex items-center justify-between">
-          <h2 className="text-xl font-semibold text-space-orange">Compare Layouts</h2>
+        <div className="p-4 border-b border-gray-200 flex items-center justify-between">
+          <h2 className="text-xl font-semibold text-gray-900">Compare Layouts</h2>
           <button
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white transition-colors"
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
           >
-            ✕
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
         {/* Layout Selectors */}
-        <div className="p-4 border-b border-space-border bg-space-bg">
+        <div className="p-4 border-b border-gray-200 bg-gray-50">
           <div className="grid grid-cols-2 gap-4">
             <LayoutSelector
               label="Layout A"
@@ -132,16 +134,16 @@ export function CompareModal({ isOpen, onClose }: CompareModalProps) {
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-space-border flex justify-end gap-2">
+        <div className="p-4 border-t border-gray-200 flex justify-end gap-2">
           <button
             onClick={clearComparison}
-            className="px-4 py-2 bg-space-bg border border-space-border rounded text-gray-300 hover:border-space-orange hover:text-white"
+            className="px-4 py-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 border border-gray-300 rounded-lg transition-colors"
           >
             Clear Comparison
           </button>
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-space-accent/20 border border-space-accent rounded text-space-accent hover:bg-space-accent/30"
+            className="px-4 py-2 text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
           >
             Close
           </button>
@@ -169,7 +171,7 @@ interface LayoutSelectorProps {
 function LayoutSelector({ label, selected, options, onSelect, clearOnClick }: LayoutSelectorProps) {
   return (
     <div className="flex flex-col gap-2">
-      <label className="text-xs font-medium text-space-orange uppercase tracking-wider">{label}</label>
+      <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</label>
       <select
         value={selected?.id || ''}
         onChange={(e) => {
@@ -181,7 +183,7 @@ function LayoutSelector({ label, selected, options, onSelect, clearOnClick }: La
             // Clear selection - handled by parent
           }
         }}
-        className="bg-space-bg border border-space-border rounded px-3 py-2 text-white focus:outline-none focus:border-space-accent"
+        className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
       >
         <option value="">-- Select Layout --</option>
         {options.map((layout) => (
@@ -193,7 +195,7 @@ function LayoutSelector({ label, selected, options, onSelect, clearOnClick }: La
       {selected && (
         <button
           onClick={() => onSelect({ ...selected, id: '' } as SavedLayout)} // Hack to clear
-          className="text-xs text-space-accent hover:underline"
+          className="text-xs text-blue-600 hover:underline"
         >
           Clear selection
         </button>
@@ -220,9 +222,9 @@ function CompareColumn({ layout, score, stats, netVolume, volPerCrew, netVolPerC
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="p-4 bg-space-bg border border-space-border rounded">
-        <h3 className="text-lg font-semibold text-space-orange mb-2">{label}</h3>
-        <div className="text-sm text-gray-400 space-y-1">
+      <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
+        <h3 className="text-lg font-semibold text-gray-900 mb-2">{label}</h3>
+        <div className="text-sm text-gray-600 space-y-1">
           <div>{layout.settings.shape} • {layout.settings.width}×{layout.settings.height}m</div>
           <div>{layout.settings.crewSize} crew • {layout.settings.missionDays} days</div>
           <div>Saved: {new Date(layout.savedAt).toLocaleString()}</div>
@@ -234,7 +236,7 @@ function CompareColumn({ layout, score, stats, netVolume, volPerCrew, netVolPerC
 
       {/* Breakdown Bars with Winner Indicators */}
       <div className="space-y-3">
-        <h4 className="text-xs font-medium text-space-orange uppercase tracking-wider">Category Breakdown</h4>
+        <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wider">Category Breakdown</h4>
         {([
           { key: 'volume', label: 'Volume', weight: '30%' },
           { key: 'exits', label: 'Exits', weight: '30%' },
@@ -247,13 +249,13 @@ function CompareColumn({ layout, score, stats, netVolume, volPerCrew, netVolPerC
           return (
             <div key={key} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-gray-300">{label}</span>
+                <span className="font-medium text-gray-600">{label}</span>
                 <span className="font-mono" style={{ color: barColor }}>{value}/100</span>
                 {better && (
-                  <span className="text-green-400 text-xs font-medium">✓ Better</span>
+                  <span className="text-green-700 text-xs font-medium">✓ Better</span>
                 )}
               </div>
-              <div className="w-full h-2 bg-space-border rounded overflow-hidden">
+              <div className="w-full h-2 bg-gray-200 rounded overflow-hidden">
                 <div
                   className="h-full rounded transition-all duration-500"
                   style={{
@@ -270,8 +272,8 @@ function CompareColumn({ layout, score, stats, netVolume, volPerCrew, netVolPerC
       </div>
 
       {/* Key Metrics */}
-      <div className="p-4 bg-space-bg border border-space-border rounded space-y-2">
-        <h4 className="text-xs font-medium text-space-orange uppercase tracking-wider">Key Metrics</h4>
+      <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
+        <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wider">Key Metrics</h4>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <MetricItem label="Floor Area" value={`${stats.floorArea.toLocaleString()} m²`} />
           <MetricItem label="Gross Volume" value={`${stats.volume.toLocaleString()} m³`} />
@@ -283,24 +285,24 @@ function CompareColumn({ layout, score, stats, netVolume, volPerCrew, netVolPerC
       </div>
 
       {/* Issue Summary */}
-      <div className="p-4 bg-space-bg border border-space-border rounded space-y-2">
-        <h4 className="text-xs font-medium text-space-orange uppercase tracking-wider">Issues</h4>
+      <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
+        <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wider">Issues</h4>
         <div className="flex gap-4 text-sm">
-          <span className="flex items-center gap-1 text-red-400">
+          <span className="flex items-center gap-1 text-red-600">
             🔴 Critical: <strong>{issueCounts.critical}</strong>
           </span>
-          <span className="flex items-center gap-1 text-yellow-400">
-            🟡 Warning: <strong>{issueCounts.warning}</strong>
+          <span className="flex items-center gap-1 text-amber-700">
+            ⚠️ Warning: <strong>{issueCounts.warning}</strong>
           </span>
-          <span className="flex items-center gap-1 text-blue-400">
-            🔵 Info: <strong>{issueCounts.info}</strong>
+          <span className="flex items-center gap-1 text-blue-600">
+            ℹ️ Info: <strong>{issueCounts.info}</strong>
           </span>
         </div>
       </div>
 
       {/* Read-only Grid */}
       <div>
-        <h4 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-2">Layout Preview</h4>
+        <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Layout Preview</h4>
         <ReadOnlyGrid layout={layout} />
       </div>
     </div>
@@ -314,11 +316,17 @@ interface MetricItemProps {
 
 function MetricItem({ label, value }: MetricItemProps) {
   return (
-    <div className="p-3 bg-space-border rounded">
-      <div className="text-xs text-gray-400">{label}</div>
-      <div className="font-mono text-white">{value}</div>
+    <div className="p-3 bg-white border border-gray-200 rounded-lg">
+      <div className="text-xs text-gray-500">{label}</div>
+      <div className="font-mono text-gray-900">{value}</div>
     </div>
   );
+}
+
+function getScoreColor(score: number) {
+  if (score >= 80) return { bg: '#276749', text: '#276749', label: 'Good' };
+  if (score >= 50) return { bg: '#C05621', text: '#C05621', label: 'Fair' };
+  return { bg: '#C53030', text: '#C53030', label: 'Poor' };
 }
 
 function ScoreGaugeDisplay({ score, scoreColor, scoreLabel }: {
@@ -334,7 +342,7 @@ function ScoreGaugeDisplay({ score, scoreColor, scoreLabel }: {
     <div className="flex items-center justify-center gap-6 p-4">
       <div className="relative" style={{ width: 120, height: 120 }}>
         <svg width="120" height="120" className="transform -rotate-90">
-          <circle cx="60" cy="60" r={radius} fill="none" stroke="#1e1e2e" strokeWidth="8" />
+          <circle cx="60" cy="60" r={radius} fill="none" stroke="#E2E8F0" strokeWidth="8" />
           <circle
             cx="60"
             cy="60"
