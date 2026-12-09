@@ -1,30 +1,78 @@
-import { useLayoutStore } from '../store/useLayoutStore';
-import { CEILING_HEIGHT } from '../constants';
-import { calculateStats, getNetHabitableCells } from '../utils/gridUtils';
-import { analyze, Issue, Category } from '../rules';
-import { computeScore, generateSuggestions, ScoreBreakdown } from '../score';
-import { exportLayout, importLayout } from '../utils/storage';
-import { useState } from 'react';
+﻿import { useLayoutStore } from '../store/useLayoutStore';
+import { CEILING_HEIGHT, ZONE_LABELS, ZONE_COLORS } from '../constants';
+import { calculateStats } from '../utils/gridUtils';
+import { analyze, getNetHabitableCells } from '../rules';
+import { computeScore, generateSuggestions, getScoreColor, getSeverityColor, getResilienceColor } from '../score';
+import { runExitBlockedScenario, runFireScenario, type ScenarioResult } from '../scenarios';
+import { RulesEditorDrawer } from './RulesEditorDrawer';
+import { RuleSourcesModalContent } from './RuleSourcesModal';
+import { ZONE_TYPES, type ZoneType } from '../types';
+import { useState, useMemo, useEffect } from 'react';
 
 export function ResultsPanel() {
-  const { currentLayout, selectedIssueId, setSelectedIssue } = useLayoutStore();
+  const { currentLayout, rulesEditorOpen, openRulesEditor } = useLayoutStore();
+  const [activeScenario, setActiveScenario] = useState<'exit-blocked' | 'fire' | null>(null);
+  const [exitBlockedIndex, setExitBlockedIndex] = useState<number>(0);
+  const [fireZone, setFireZone] = useState<ZoneType>('storage');
+  const [fireCells] = useState<[number, number][]>([]);
+  const [scenarioResults, setScenarioResults] = useState<{ exitBlocked: ScenarioResult | null; fire: ScenarioResult | null }>({
+    exitBlocked: null,
+    fire: null,
+  });
+  const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
 
-  // Initialize all state hooks first
-  const [exportJson, setExportJson] = useState<string | null>(null);
-  const [showExport, setShowExport] = useState(false);
-  const [importJson, setImportJson] = useState('');
-  const [importError, setImportError] = useState<string | null>(null);
-  const [showImport, setShowImport] = useState(false);
+  // Compute exit cells for scenario UI
+  const exitCells = useMemo(() => {
+    if (!currentLayout) return [] as [number, number][];
+    const { grid } = currentLayout;
+    return grid.flatMap((row, r) => row.map((cell, c) => cell === 'exit' ? [r, c] as [number, number] : null)).filter(Boolean) as [number, number][];
+  }, [currentLayout]);
 
-  // Guard clause - return early if no layout
+  // Compute issues, score, and suggestions
+  const issues = useMemo(() => {
+    if (!currentLayout) return [];
+    return analyze(currentLayout);
+  }, [currentLayout]);
+  
+  const scoreResult = useMemo(() => computeScore(issues), [issues]);
+  const suggestions = useMemo(() => {
+    if (!currentLayout) return [];
+    return generateSuggestions(issues, currentLayout);
+  }, [issues, currentLayout]);
+
+  // Run scenarios when active
+  useEffect(() => {
+    if (!currentLayout) return;
+    const { grid } = currentLayout;
+    
+    if (activeScenario === 'exit-blocked') {
+      const exits = grid.flatMap((row, r) => row.map((cell, c) => cell === 'exit' ? [r, c] as [number, number] : null).filter(Boolean)) as [number, number][];
+      if (exits.length > 0) {
+        const result = runExitBlockedScenario(currentLayout, Math.min(exitBlockedIndex, exits.length - 1));
+        setScenarioResults(prev => ({ ...prev, exitBlocked: result }));
+      }
+    } else if (activeScenario === 'fire') {
+      const result = runFireScenario(currentLayout, fireZone, fireCells.length > 0 ? fireCells : undefined);
+      setScenarioResults(prev => ({ ...prev, fire: result }));
+    }
+  }, [activeScenario, exitBlockedIndex, fireZone, fireCells, currentLayout]);
+
+  const exitBlockedResult = scenarioResults.exitBlocked;
+  const fireResult = scenarioResults.fire;
+
+  // Combine base issues with active scenario issues for display
+  const displayIssues = useMemo(() => {
+    if (!activeScenario) return issues;
+    const scenarioIssues = activeScenario === 'exit-blocked' ? exitBlockedResult?.issues ?? [] : fireResult?.issues ?? [];
+    return [...issues, ...scenarioIssues];
+  }, [issues, activeScenario, exitBlockedResult, fireResult]);
+
   if (!currentLayout) {
     return (
-      <aside className="w-96 bg-white border-l border-gray-200 flex flex-col h-full flex-shrink-0">
-        <div className="p-4 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <svg className="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2H7a2 2 0 01-2-2v-1" />
-            </svg>
+      <aside className="w-80 bg-space-card border-l border-space-border flex flex-col h-full flex-shrink-0">
+        <div className="p-4 border-b border-space-border">
+          <h2 className="text-lg font-semibold text-space-orange flex items-center gap-2">
+            <span className="text-xl">📊</span>
             Analysis Results
           </h2>
         </div>
@@ -35,508 +83,431 @@ export function ResultsPanel() {
     );
   }
 
-  // Current layout exists - compute all derived values
-  const { settings, grid } = currentLayout!;
+  const { settings: layoutSettings, grid } = currentLayout;
   const { totalCells, zoneCounts, floorArea, volume } = calculateStats(grid, CEILING_HEIGHT);
-  const netHabitableCells = getNetHabitableCells(grid);
-  const netHabitableVolume = netHabitableCells * CEILING_HEIGHT;
-  const volumePerPerson = settings.crewSize > 0 ? volume / settings.crewSize : 0;
-  const netVolumePerPerson = settings.crewSize > 0 ? (netHabitableVolume / settings.crewSize) : 0;
-
-  // Run analysis
-  const issues = analyze(currentLayout);
-  const scoreResult = computeScore(issues, currentLayout);
-  const suggestions = generateSuggestions(issues, currentLayout);
-
-  // Group issues by category and severity
-  const issuesByCategory = groupIssuesByCategory(issues);
-
-  // Create suggestion lookup
-  const suggestionMap = new Map(suggestions.map(s => [s.issueId, s.text]));
-
-  const handleExport = () => {
-    const json = exportLayout(currentLayout);
-    if (json) {
-      setExportJson(json);
-      setShowExport(true);
-    }
-  };
-
-  const handleDownloadExport = () => {
-    if (!exportJson) return;
-    const blob = new Blob([exportJson], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `habitat-layout-${currentLayout.name.replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setShowExport(false);
-    setExportJson(null);
-  };
-
-  const handleImport = () => {
-    setImportError(null);
-    const imported = importLayout(importJson);
-    if (imported) {
-      setImportJson('');
-      setShowImport(false);
-    } else {
-      setImportError('Invalid JSON format. Expected a layout object or export format.');
-    }
-  };
-
-  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      setImportJson(content);
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
+  const netCells = getNetHabitableCells(grid);
+  const netVolume = netCells * CEILING_HEIGHT;
+  const volumePerPerson = layoutSettings.crewSize > 0 ? volume / layoutSettings.crewSize : 0;
+  const netVolumePerPerson = layoutSettings.crewSize > 0 ? netVolume / layoutSettings.crewSize : 0;
 
   return (
-    <aside className="w-96 bg-white border-l border-gray-200 flex flex-col h-full flex-shrink-0">
-      <div className="p-4 border-b border-gray-200 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-          <svg className="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2H7a2 2 0 01-2-2v-1" />
-          </svg>
-          Analysis Results
-        </h2>
-        <div className="flex gap-1">
-          <button
-            onClick={handleExport}
-            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors text-sm"
-            title="Export layout as JSON"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
-          </button>
-          <button
-            onClick={() => { setShowImport(true); setImportError(null); }}
-            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors text-sm"
-            title="Import layout from JSON"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-6" data-onboarding="results">
-        {/* Score Gauge */}
-        <ScoreGauge score={scoreResult.total} breakdown={scoreResult.breakdown} />
-
-        {/* Habitat Overview */}
-        <section>
-          <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">
-            Habitat Overview
-          </h3>
-          <dl className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Name</dt>
-              <dd className="font-mono text-gray-900">{currentLayout.name}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Shape</dt>
-              <dd className="capitalize text-gray-900">{settings.shape}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Dimensions</dt>
-              <dd className="text-gray-900">{settings.width} × {settings.height} m</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Usable Cells</dt>
-              <dd className="font-mono text-gray-900">{totalCells}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Total Floor Area</dt>
-              <dd className="font-mono text-navy-800">{floorArea.toLocaleString()} m²</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Gross Volume</dt>
-              <dd className="font-mono text-navy-800">{volume.toLocaleString()} m³</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Net Habitable Volume</dt>
-              <dd className="font-mono text-navy-800">{netHabitableVolume.toLocaleString()} m³</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Ceiling Height</dt>
-              <dd className="text-gray-900">{CEILING_HEIGHT} m</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Cell Size</dt>
-              <dd className="text-gray-900">1 m² (2.5m tall)</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Crew Size</dt>
-              <dd className="text-gray-900">{settings.crewSize}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Mission Duration</dt>
-              <dd className="text-gray-900">{settings.missionDays} days</dd>
-            </div>
-            <div className="flex justify-between border-t border-gray-200 pt-3">
-              <dt className="text-gray-500">Gross Vol / Person</dt>
-              <dd className="font-mono text-blue-700">{volumePerPerson.toFixed(1)} m³</dd>
-            </div>
-            <div className="flex justify-between border-t border-gray-200 pt-3">
-              <dt className="text-gray-500">Net Vol / Person</dt>
-              <dd className="font-mono text-blue-700">{netVolumePerPerson.toFixed(1)} m³</dd>
-            </div>
-          </dl>
-        </section>
-
-        {/* Zone Breakdown */}
-        <section>
-          <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">
-            Zone Breakdown
-          </h3>
-          <div className="space-y-2">
-            {Object.entries(zoneCounts).length > 0 ? (
-              Object.entries(zoneCounts)
-                .sort(([, a], [, b]) => b - a)
-                .map(([zone, count]: [string, number]) => {
-                  const area = count;
-                  const percentage = totalCells > 0 ? ((count / totalCells) * 100).toFixed(1) : '0';
-                  return (
-                    <div
-                      key={zone}
-                      className="flex items-center gap-3 p-2 bg-gray-50 border border-gray-200 rounded-lg"
-                    >
-                      <div
-                        className="w-3 h-3 rounded flex-shrink-0"
-                        style={{ backgroundColor: zone }}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between text-xs">
-                          <span className="capitalize truncate text-gray-700">{zone}</span>
-                          <span className="text-gray-500">{count} cells ({percentage}%)</span>
-                        </div>
-                        <div className="w-full h-1.5 bg-gray-200 rounded overflow-hidden">
-                          <div
-                            className="h-full rounded"
-                            style={{
-                              width: `${percentage}%`,
-                              backgroundColor: zone,
-                            }}
-                          />
-                        </div>
-                      </div>
-                      <span className="text-xs text-gray-500 font-mono whitespace-nowrap">{area.toLocaleString()} m²</span>
-                    </div>
-                  );
-                })
-            ) : (
-              <p className="text-gray-500 text-sm text-center py-4">No zones placed</p>
-            )}
-          </div>
-        </section>
-
-        {/* Issues & Suggestions */}
-        <section>
-          <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">
-            Issues & Suggestions
-          </h3>
-          {issues.length === 0 ? (
-            <div className="text-center py-8">
-              <div className="text-4xl mb-2">✅</div>
-              <p className="text-green-700 font-medium">All checks passed!</p>
-              <p className="text-gray-500 text-sm mt-1">Your habitat layout meets all requirements.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {renderCategorySection('volume', 'Volume', issuesByCategory, selectedIssueId, setSelectedIssue, suggestionMap)}
-              {renderCategorySection('adjacency', 'Adjacency', issuesByCategory, selectedIssueId, setSelectedIssue, suggestionMap)}
-              {renderCategorySection('egress', 'Egress', issuesByCategory, selectedIssueId, setSelectedIssue, suggestionMap)}
-              {renderCategorySection('requirements', 'Requirements', issuesByCategory, selectedIssueId, setSelectedIssue, suggestionMap)}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Export Modal */}
-      {showExport && exportJson && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-gray-300 rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Layout</h3>
-            <p className="text-sm text-gray-500 mb-4">Copy JSON or download as file:</p>
-            <textarea
-              value={exportJson}
-              readOnly
-              className="w-full h-40 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-gray-900 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none mb-3"
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => { navigator.clipboard.writeText(exportJson); setShowExport(false); setExportJson(null); }}
-                className="px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-200 transition-colors"
-              >
-                Copy to Clipboard
-              </button>
-              <button
-                onClick={handleDownloadExport}
-                className="px-4 py-2 text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
-              >
-                Download .json
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Import Modal */}
-      {showImport && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-gray-300 rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Import Layout</h3>
-            <p className="text-sm text-gray-500 mb-4">Paste exported JSON or select a file:</p>
-            <input
-              type="file"
-              accept=".json"
-              onChange={handleFileImport}
-              className="w-full mb-3 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-gray-900 text-sm"
-            />
-            <textarea
-              value={importJson}
-              onChange={(e) => setImportJson(e.target.value)}
-              placeholder='{"layout": {...}} or direct layout object'
-              className="w-full h-32 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-gray-900 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none mb-3"
-            />
-            {importError && (
-              <p className="text-red-600 text-sm mb-3">{importError}</p>
-            )}
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => { setShowImport(false); setImportJson(''); setImportError(null); }}
-                className="px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-200 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleImport}
-                className="px-4 py-2 text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
-              >
-                Import
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </aside>
-  );
-}
-
-function groupIssuesByCategory(issues: Issue[]): Map<Category, Issue[]> {
-  const map = new Map<Category, Issue[]>();
-  for (const issue of issues) {
-    if (!map.has(issue.category)) map.set(issue.category, []);
-    map.get(issue.category)!.push(issue);
-  }
-  return map;
-}
-
-function renderCategorySection(
-  category: Category,
-  label: string,
-  issuesByCategory: Map<Category, Issue[]>,
-  selectedIssueId: string | null,
-  setSelectedIssue: (id: string | null) => void,
-  suggestionMap: Map<string, string>
-) {
-  const catIssues = issuesByCategory.get(category);
-  if (!catIssues || catIssues.length === 0) return null;
-
-  const severityOrder = { critical: 0, warning: 1, info: 2 };
-  const sorted = [...catIssues].sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
-
-  return (
-    <div key={category} className="space-y-2">
-      <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">
-        {label} ({catIssues.length})
-      </h4>
-      <div className="space-y-2">
-        {sorted.map(issue => (
-          <IssueCard
-            key={issue.id}
-            issue={issue}
-            isSelected={selectedIssueId === issue.id}
-            onClick={() => setSelectedIssue(selectedIssueId === issue.id ? null : issue.id)}
-            suggestion={suggestionMap.get(issue.id)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-interface IssueCardProps {
-  issue: Issue;
-  isSelected: boolean;
-  onClick: () => void;
-  suggestion?: string;
-}
-
-function IssueCard({ issue, isSelected, onClick, suggestion }: IssueCardProps) {
-  const severityColors = {
-    critical: { bg: '#FFF5F5', border: '#FC8181', icon: '🔴', text: '#C53030' },
-    warning: { bg: '#FFFAF0', border: '#FBD38D', icon: '⚠️', text: '#C05621' },
-    info: { bg: '#EBF8FF', border: '#90CDF4', icon: 'ℹ️', text: '#2B6CB0' },
-  };
-
-  const colors = severityColors[issue.severity];
-
-  return (
-    <div
-      onClick={onClick}
-      className={`p-3 rounded-lg border transition-all cursor-pointer ${
-        isSelected ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-white shadow-lg' : 'hover:shadow-md'
-      }`}
-      style={{
-        backgroundColor: isSelected ? `${colors.border}20` : colors.bg,
-        borderColor: colors.border,
-        borderLeftWidth: 4,
-      }}
-    >
-      <div className="flex items-start gap-2">
-        <span className="text-lg flex-shrink-0 mt-0.5">{colors.icon}</span>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-medium text-sm" style={{ color: colors.text }}>
-              {issue.severity.toUpperCase()}
-            </span>
-            <span className="text-xs text-gray-500">{issue.category}</span>
-          </div>
-          <p className="text-sm text-gray-700">{issue.message}</p>
-          {issue.cells && issue.cells.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {issue.cells.map(([r, c], i) => (
-                <span
-                  key={i}
-                  className="px-1.5 py-0.5 text-xs rounded font-mono"
-                  style={{
-                    backgroundColor: `${colors.border}20`,
-                    borderColor: colors.border,
-                    borderWidth: 1,
-                    borderStyle: 'solid',
-                  }}
-                >
-                  [{r},{c}]
-                </span>
-              ))}
-            </div>
-          )}
-          {suggestion && (
-            <div className="mt-2 pt-2 border-t text-xs text-gray-500 italic" style={{ borderColor: colors.border }}>
-              💡 {suggestion}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// Score Gauge Component
-// ============================================================================
-
-interface ScoreGaugeProps {
-  score: number;
-  breakdown: ScoreBreakdown;
-}
-
-function ScoreGauge({ score, breakdown }: ScoreGaugeProps) {
-  const getScoreColor = (score: number) => {
-    if (score >= 80) return { bg: '#276749', text: '#276749', label: 'Good' };
-    if (score >= 50) return { bg: '#C05621', text: '#C05621', label: 'Fair' };
-    return { bg: '#C53030', text: '#C53030', label: 'Poor' };
-  }
-
-  const { bg, text, label } = getScoreColor(score);
-  const radius = 60;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference * (1 - score / 100);
-
-  return (
-    <div className="mb-6">
-      {/* Circular Gauge */}
-      <div className="flex items-center justify-center gap-6 mb-4">
-        <div className="relative" style={{ width: 140, height: 140 }}>
-          <svg width="140" height="140" className="transform -rotate-90">
-            {/* Background circle */}
-            <circle
-              cx="70"
-              cy="70"
-              r={radius}
-              fill="none"
-              stroke="#E2E8F0"
-              strokeWidth="10"
-            />
-            {/* Progress circle */}
-            <circle
-              cx="70"
-              cy="70"
-              r={radius}
-              fill="none"
-              stroke={bg}
-              strokeWidth="10"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={offset}
-              style={{
-                transition: 'stroke-dashoffset 0.5s ease-out',
-                filter: 'drop-shadow(0 0 8px ' + bg + ')',
-              }}
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="text-3xl font-bold" style={{ color: text }}>{score}</span>
-            <span className="text-xs font-medium uppercase tracking-wider" style={{ color: text }}>{label}</span>
+    <>
+      <aside className="w-80 bg-space-card border-l border-space-border flex flex-col h-full flex-shrink-0">
+        <div className="p-4 border-b border-space-border flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-space-orange flex items-center gap-2">
+            <span className="text-xl">📊</span>
+            Analysis Results
+          </h2>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSourcesModalOpen(true)}
+              className="p-2 bg-space-bg border border-space-border rounded text-gray-400 hover:text-white hover:border-space-orange transition-colors"
+              aria-label="Open rule sources"
+              title="Rule Sources & Assumptions"
+            >
+              📚
+            </button>
+            <button
+              onClick={openRulesEditor}
+              className="p-2 bg-space-bg border border-space-border rounded text-gray-400 hover:text-white hover:border-space-orange transition-colors"
+              aria-label="Open rules editor"
+              title="Rules Editor"
+            >
+              ⚙️
+            </button>
           </div>
         </div>
 
-        {/* Breakdown Bars */}
-        <div className="flex-1 space-y-3">
-          {([
-            { key: 'volume', label: 'Volume', weight: '30%' },
-            { key: 'exits', label: 'Exits', weight: '30%' },
-            { key: 'adjacency', label: 'Adjacency', weight: '25%' },
-            { key: 'completeness', label: 'Complete', weight: '15%' },
-          ] as const).map(({ key, label, weight }) => {
-            const value = breakdown[key];
-            const getBarColor = (score: number) => {
-              if (score >= 80) return '#276749';
-              if (score >= 50) return '#C05621';
-              return '#C53030';
-            };
-            const barColor = getBarColor(value);
-            return (
-              <div key={key} className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="font-medium text-gray-600">{label}</span>
-                  <span className="font-mono" style={{ color: barColor }}>{value}/100</span>
+        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+          {/* Score Summary */}
+          <section>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-space-orange uppercase tracking-wider">Overall Score</span>
+                <div className="flex items-center gap-3">
+                  <div className="w-16 h-16 rounded-full flex items-center justify-center font-bold text-xl" style={{ backgroundColor: getScoreColor(scoreResult.total).bg }}>
+                    {scoreResult.total}
+                  </div>
+                  <span className="text-xs font-medium" style={{ color: getScoreColor(scoreResult.total).text }}>{getScoreColor(scoreResult.total).label}</span>
                 </div>
-                <div className="w-full h-2 bg-gray-200 rounded overflow-hidden">
-                  <div
-                    className="h-full rounded transition-all duration-500"
-                    style={{
-                      width: `${value}%`,
-                      backgroundColor: barColor,
-                      boxShadow: `0 0 8px ${barColor}`,
-                    }}
-                  />
-                </div>
-                <span className="text-xs text-gray-500">Weight: {weight}</span>
               </div>
-            );
-          })}
+
+              {/* Resilience Score (if scenario active) */}
+              {(activeScenario && exitBlockedResult) && (
+                <div className="flex items-center justify-between p-2 bg-space-bg border border-space-border rounded">
+                  <span className="text-xs font-medium text-space-orange uppercase tracking-wider">Resilience Score</span>
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm" style={{ backgroundColor: getResilienceColor(exitBlockedResult.resilienceScore).bg }}>
+                      {exitBlockedResult.resilienceScore}
+                    </div>
+                    <span className="text-xs font-medium" style={{ color: getResilienceColor(exitBlockedResult.resilienceScore).text }}>{getResilienceColor(exitBlockedResult.resilienceScore).label}</span>
+                  </div>
+                </div>
+              )}
+
+              {(activeScenario && fireResult) && (
+                <div className="flex items-center justify-between p-2 bg-space-bg border border-space-border rounded">
+                  <span className="text-xs font-medium text-space-orange uppercase tracking-wider">Resilience Score</span>
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm" style={{ backgroundColor: getResilienceColor(fireResult.resilienceScore).bg }}>
+                      {fireResult.resilienceScore}
+                    </div>
+                    <span className="text-xs font-medium" style={{ color: getResilienceColor(fireResult.resilienceScore).text }}>{getResilienceColor(fireResult.resilienceScore).label}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Score Breakdown */}
+              <div className="grid grid-cols-2 gap-2">
+                <ScoreBar label="Volume" score={scoreResult.breakdown.volume} weight={25} />
+                <ScoreBar label="Noise" score={scoreResult.breakdown.noise} weight={25} />
+                <ScoreBar label="Egress" score={scoreResult.breakdown.exits} weight={30} />
+                <ScoreBar label="Complete" score={scoreResult.breakdown.completeness} weight={20} />
+              </div>
+            </div>
+          </section>
+
+          {/* Habitat Overview */}
+          <section>
+            <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
+              Habitat Overview
+            </h3>
+            <dl className="space-y-3 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Name</dt>
+                <dd className="font-mono">{currentLayout.name}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Shape</dt>
+                <dd className="capitalize">{layoutSettings.shape}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Dimensions</dt>
+                <dd>{layoutSettings.width} × {layoutSettings.height} m</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Usable Cells</dt>
+                <dd className="font-mono">{totalCells}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Net Habitable Cells</dt>
+                <dd className="font-mono">{netCells} (excl. storage/exit)</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Total Floor Area</dt>
+                <dd className="font-mono text-space-orange">{floorArea.toLocaleString()} m²</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Gross Volume</dt>
+                <dd className="font-mono text-space-orange">{volume.toLocaleString()} m³</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Net Volume</dt>
+                <dd className="font-mono text-space-accent">{netVolume.toLocaleString()} m³</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Ceiling Height</dt>
+                <dd>{CEILING_HEIGHT} m</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Cell Size</dt>
+                <dd>1 m² (2.5m tall)</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Crew Size</dt>
+                <dd>{layoutSettings.crewSize}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Mission Duration</dt>
+                <dd>{layoutSettings.missionDays} days ({getMissionProfileLabel(layoutSettings.missionDays)})</dd>
+              </div>
+              <div className="flex justify-between border-t border-space-border pt-3">
+                <dt className="text-gray-400">Gross Vol/Person</dt>
+                <dd className="font-mono text-space-accent">{volumePerPerson.toFixed(1)} m³</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-400">Net Vol/Person</dt>
+                <dd className="font-mono text-space-accent">{netVolumePerPerson.toFixed(1)} m³</dd>
+              </div>
+            </dl>
+          </section>
+
+          {/* Zone Breakdown */}
+          <section>
+            <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
+              Zone Breakdown
+            </h3>
+            <div className="space-y-2">
+              {Object.entries(zoneCounts).length > 0 ? (
+                Object.entries(zoneCounts)
+                  .sort(([, a], [, b]) => b - a)
+                  .map(([zone, count]: [string, number]) => {
+                    const area = count;
+                    const percentage = totalCells > 0 ? ((count / totalCells) * 100).toFixed(1) : '0';
+                    return (
+                      <div
+                        key={zone}
+                        className="flex items-center gap-3 p-2 bg-space-bg border border-space-border rounded"
+                      >
+                        <div
+                          className="w-3 h-3 rounded flex-shrink-0"
+                          style={{ backgroundColor: ZONE_COLORS[zone as ZoneType] }}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between text-xs">
+                            <span className="capitalize truncate">{ZONE_LABELS[zone as ZoneType]}</span>
+                            <span className="text-gray-400">{count} cells ({percentage}%)</span>
+                          </div>
+                          <div className="w-full h-1.5 bg-space-border rounded overflow-hidden">
+                            <div
+                              className="h-full rounded"
+                              style={{
+                                width: `${percentage}%`,
+                                backgroundColor: ZONE_COLORS[zone as ZoneType],
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <span className="text-xs text-gray-400 font-mono whitespace-nowrap">{area.toLocaleString()} m²</span>
+                      </div>
+                    );
+                  })
+              ) : (
+                <p className="text-gray-500 text-sm text-center py-4">No zones placed</p>
+              )}
+            </div>
+          </section>
+
+          {/* Issues */}
+          <section>
+            <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3 flex items-center justify-between">
+              Issues
+              <span className="text-xs text-gray-400">({displayIssues.filter(i => i.severity === 'critical').length} critical, {displayIssues.filter(i => i.severity === 'warning').length} warning)</span>
+            </h3>
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {displayIssues.length > 0 ? (
+                displayIssues.map((issue) => (
+                  <IssueRow key={issue.id} issue={issue} suggestions={suggestions} />
+                ))
+              ) : (
+                <p className="text-gray-500 text-sm text-center py-4">No issues - layout is compliant!</p>
+              )}
+            </div>
+          </section>
+
+          {/* Suggestions */}
+          {suggestions.length > 0 && (
+            <section>
+              <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
+                Suggestions
+              </h3>
+              <div className="space-y-2">
+                {suggestions.map((suggestion) => (
+                  <div
+                    key={suggestion.issueId}
+                    className="p-3 bg-space-bg border border-space-border rounded text-sm"
+                  >
+                    <div className="flex items-start gap-2">
+                      <span style={{ color: getSeverityColor(suggestion.priority).text }}>
+                        {getSeverityColor(suggestion.priority).icon}
+                      </span>
+                      <span className="flex-1 text-gray-300">{suggestion.text}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Scenarios */}
+          <section>
+            <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3 flex items-center gap-2">
+              <span className="text-lg">🚨</span>
+              Emergency Scenarios
+            </h3>
+            <div className="space-y-4">
+              {/* Exit Blocked */}
+              <div className="p-3 bg-space-bg border border-space-border rounded">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-lg">🚪</span>
+                  <span className="font-medium text-space-orange">Exit Blocked</span>
+                  <span className="text-xs text-gray-400">(Resilience: {exitBlockedResult?.resilienceScore ?? '—'})</span>
+                </div>
+                <div className="flex gap-2 mb-2">
+                  <select
+                    value={exitBlockedIndex}
+                    onChange={(e) => setExitBlockedIndex(parseInt(e.target.value))}
+                    className="flex-1 bg-space-bg border border-space-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-space-accent"
+                  >
+                    {exitCells.map(([r, c], idx) => (
+                      <option key={`${r},${c}`} value={idx}>
+                        Exit at ({r}, {c})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => setActiveScenario(activeScenario === 'exit-blocked' ? null : 'exit-blocked')}
+                    className={`px-3 py-1.5 text-xs rounded transition-colors ${
+                      activeScenario === 'exit-blocked'
+                        ? 'bg-space-accent/30 border-2 border-space-accent text-space-accent'
+                        : 'bg-space-bg text-gray-300 border border-space-border hover:border-space-orange'
+                    }`}
+                  >
+                    {activeScenario === 'exit-blocked' ? 'Hide' : 'Run'}
+                  </button>
+                </div>
+                
+                {activeScenario === 'exit-blocked' && exitBlockedResult && (
+                  <div className="space-y-1 text-xs">
+                    {exitBlockedResult.issues.length > 0 ? (
+                      exitBlockedResult.issues.map((issue, i) => (
+                        <div key={i} className="p-2 bg-space-bg/50 border border-space-border/50 rounded" style={{ borderColor: getSeverityColor(issue.severity).border }}>
+                          <div className="flex items-center gap-1">
+                            <span>{getSeverityColor(issue.severity).icon}</span>
+                            <span className="flex-1 text-gray-300 truncate">{issue.message}</span>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-gray-500 text-center py-2">No issues with this exit blocked</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Fire */}
+              <div className="p-3 bg-space-bg border border-space-border rounded">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-lg">🔥</span>
+                  <span className="font-medium text-space-orange">Fire in Zone</span>
+                  <span className="text-xs text-gray-400">(Resilience: {fireResult?.resilienceScore ?? '—'})</span>
+                </div>
+                <div className="flex gap-2 mb-2">
+                  <select
+                    value={fireZone}
+                    onChange={(e) => setFireZone(e.target.value as ZoneType)}
+                    className="flex-1 bg-space-bg border border-space-border rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-space-accent"
+                  >
+                    {ZONE_TYPES.filter(z => z !== 'exit' && z !== 'storage').map(z => (
+                      <option key={z} value={z}>{z.charAt(0).toUpperCase() + z.slice(1)}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => setActiveScenario(activeScenario === 'fire' ? null : 'fire')}
+                    className={`px-3 py-1.5 text-xs rounded transition-colors ${
+                      activeScenario === 'fire'
+                        ? 'bg-space-accent/30 border-2 border-space-accent text-space-accent'
+                        : 'bg-space-bg text-gray-300 border border-space-border hover:border-space-orange'
+                    }`}
+                  >
+                    {activeScenario === 'fire' ? 'Hide' : 'Run'}
+                  </button>
+                </div>
+
+                {activeScenario === 'fire' && fireResult && (
+                  <div className="space-y-1 text-xs">
+                    {fireResult.issues.length > 0 ? (
+                      fireResult.issues.map((issue, i) => (
+                        <div key={i} className="p-2 bg-space-bg/50 border border-space-border/50 rounded" style={{ borderColor: getSeverityColor(issue.severity).border }}>
+                          <div className="flex items-center gap-1">
+                            <span>{getSeverityColor(issue.severity).icon}</span>
+                            <span className="flex-1 text-gray-300 truncate">{issue.message}</span>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-gray-500 text-center py-2">No issues with fire in this zone</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      {/* Rules Editor Drawer */}
+      {rulesEditorOpen && <RulesEditorDrawer />}
+
+      {/* Rule Sources Modal */}
+      <RuleSourcesModalContent isOpen={sourcesModalOpen} onClose={() => setSourcesModalOpen(false)} />
+    </>
+  );
+}
+
+function getMissionProfileLabel(missionDays: number): string {
+  if (missionDays < 30) return 'Short';
+  if (missionDays <= 180) return 'Medium';
+  return 'Long';
+}
+
+interface ScoreBarProps {
+  label: string;
+  score: number;
+  weight: number;
+}
+
+function ScoreBar({ label, score, weight }: ScoreBarProps) {
+  const color = getScoreColor(score);
+  return (
+    <div className="flex flex-col items-center gap-1 p-2 bg-space-bg border border-space-border rounded">
+      <span className="text-[10px] font-medium text-space-orange uppercase tracking-wider">{label}</span>
+      <div className="w-full h-2 bg-space-border rounded overflow-hidden">
+        <div
+          className="h-full rounded transition-all duration-300"
+          style={{ width: `${score}%`, backgroundColor: color.bg }}
+        />
+      </div>
+      <span className="text-xs font-mono" style={{ color: color.text }}>{score}</span>
+      <span className="text-[10px] text-gray-500">{weight}%</span>
+    </div>
+  );
+}
+
+interface IssueRowProps {
+  issue: import('../rules').Issue;
+  suggestions: import('../score').Suggestion[];
+}
+
+function IssueRow({ issue, suggestions }: IssueRowProps) {
+  const suggestion = suggestions.find(s => s.issueId === issue.id);
+  const severityColor = getSeverityColor(issue.severity);
+  const isScenario = issue.category === 'scenario';
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="p-3 bg-space-bg border border-space-border rounded" style={{ borderColor: severityColor.border }}>
+      <div className="flex items-start gap-2">
+        <span style={{ color: severityColor.text }}>{severityColor.icon}</span>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 text-xs mb-1">
+            <span className="font-medium capitalize" style={{ color: severityColor.text }}>{issue.severity}</span>
+            <span className="text-gray-500">{issue.category}</span>
+            {isScenario && <span className="px-1.5 py-0.5 bg-space-orange/20 text-space-orange rounded text-[10px]">SCENARIO</span>}
+            {issue.touchingCount && <span className="text-gray-400">({issue.touchingCount} cells)</span>}
+          </div>
+          <p className="text-sm text-gray-300 truncate">{issue.message}</p>
+          {suggestion && (
+            <p className="text-xs text-space-accent mt-1">💡 {suggestion.text}</p>
+          )}
+          {(issue.rule || issue.basis) && (
+            <div className="mt-2">
+              <button
+                onClick={() => setExpanded(!expanded)}
+                className="flex items-center gap-1 text-xs text-space-accent hover:underline transition-colors"
+                aria-expanded={expanded}
+              >
+                <span className="transition-transform duration-200" style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>▶</span>
+                <span>Why this rule</span>
+              </button>
+              {expanded && (
+                <div className="mt-1 ml-5 p-2 bg-space-bg/50 border-l-2 border-space-accent/50 rounded text-xs text-gray-300 space-y-1">
+                  {issue.rule && <div><span className="font-medium">Rule:</span> {issue.rule}</div>}
+                  {issue.basis && <div><span className="font-medium">Basis:</span> {issue.basis}</div>}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

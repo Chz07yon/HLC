@@ -1,41 +1,48 @@
 import { Sidebar } from './components/Sidebar';
 import { Grid } from './components/Grid';
 import { ResultsPanel } from './components/ResultsPanel';
-import { CompareModal } from './components/CompareModal';
-import { ShortcutsHelp } from './components/ShortcutsHelp';
-import { OnboardingTooltip } from './components/OnboardingTooltip';
-import { Header } from './components/Header';
 import { useLayoutStore } from './store/useLayoutStore';
-import { useEffect } from 'react';
 
-export default function App() {
-  const { loadPresets } = useLayoutStore();
-
-  // Load presets on first mount
-  useEffect(() => {
-    loadPresets();
-  }, [loadPresets]);
+function Header() {
+  const { currentLayout, newLayout } = useLayoutStore();
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <Header
-        onOpenCompare={() => {}}
-        onToggleShortcuts={() => {}}
-        sidebarOpen={false}
-        onToggleSidebar={() => {}}
-      />
-      <div className="flex-1 flex flex-row overflow-hidden relative">
-        {/* Mobile sidebar overlay */}
-        <Sidebar isOpen={false} onClose={() => {}} />
-        {/* Mobile overlay backdrop */}
-        <div className="flex-1 flex flex-row overflow-hidden lg:ml-0">
-          <Grid />
-          <ResultsPanel />
-        </div>
+    <header className="h-16 bg-space-card border-b border-space-border flex items-center justify-between px-6">
+      <div className="flex items-center gap-4">
+        <h1 className="text-xl font-bold text-space-orange flex items-center gap-2">
+          <span className="text-2xl">🏠</span>
+          Habitat Layout Creator
+        </h1>
+        <span className="px-3 py-1 bg-space-bg border border-space-border rounded text-xs text-gray-400">
+          v0.2.0
+        </span>
       </div>
-      <CompareModal isOpen={false} onClose={() => {}} />
-      <ShortcutsHelp isOpen={false} onClose={() => {}} />
-      <OnboardingTooltip />
+      <div className="flex items-center gap-3">
+        {currentLayout && (
+          <span className="text-sm text-gray-400 hidden sm:inline">
+            {currentLayout.name} • {currentLayout.settings.shape} • {currentLayout.settings.crewSize} crew
+          </span>
+        )}
+        <button
+          onClick={newLayout}
+          className="px-4 py-2 bg-space-accent/20 border border-space-accent rounded text-space-accent hover:bg-space-accent/30 transition-colors text-sm font-medium"
+        >
+          New Layout
+        </button>
+      </div>
+    </header>
+  );
+}
+
+export default function App() {
+  return (
+    <div className="min-h-screen bg-space-bg flex flex-col">
+      <Header />
+      <div className="flex-1 flex flex-row overflow-hidden">
+        <Sidebar />
+        <Grid />
+        <ResultsPanel />
+      </div>
     </div>
   );
 }

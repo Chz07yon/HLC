@@ -2,9 +2,9 @@ import { Settings, ZoneType } from '../types';
 import { GRID_SIZE } from '../constants';
 
 export function createEmptyGrid(): (ZoneType | null | 'void')[][] {
-  return Array(GRID_SIZE)
+  return Array<ZoneType | null | 'void'>(GRID_SIZE)
     .fill(null)
-    .map(() => Array(GRID_SIZE).fill(null));
+    .map(() => Array<ZoneType | null | 'void'>(GRID_SIZE).fill(null));
 }
 
 export function applyShapeMask(
@@ -45,6 +45,33 @@ export function applyShapeMask(
           const dx = x - centerX + 0.5;
           const dy = y - centerY + 0.5;
           isInside = dx * dx + dy * dy <= radius * radius;
+          break;
+        }
+        case 'two-module': {
+          // Two circles joined by a connector (HOPE-style)
+          // Habitat module: circle radius 4, centered at (centerX - 7, centerY)
+          // Utility module: circle radius 2.5, centered at (centerX + 7, centerY)
+          // Connector: 2 cells wide x 3 cells long, horizontal between circles
+          const habitatCenterX = centerX - 7;
+          const habitatCenterY = centerY;
+          const habitatRadius = 4;
+          const utilityCenterX = centerX + 7;
+          const utilityCenterY = centerY;
+          const utilityRadius = 2.5;
+          
+          const dxHabitat = x - habitatCenterX + 0.5;
+          const dyHabitat = y - habitatCenterY + 0.5;
+          const inHabitat = dxHabitat * dxHabitat + dyHabitat * dyHabitat <= habitatRadius * habitatRadius;
+          
+          const dxUtility = x - utilityCenterX + 0.5;
+          const dyUtility = y - utilityCenterY + 0.5;
+          const inUtility = dxUtility * dxUtility + dyUtility * dyUtility <= utilityRadius * utilityRadius;
+          
+          // Connector: horizontal corridor between circles
+          // From x = centerX - 3 to centerX + 3, y = centerY - 1 to centerY + 1 (2 cells wide, 7 cells long)
+          const inConnector = x >= centerX - 3 && x <= centerX + 3 && y >= centerY - 1 && y <= centerY + 1;
+          
+          isInside = inHabitat || inUtility || inConnector;
           break;
         }
       }
@@ -114,31 +141,8 @@ export function calculateStats(grid: (ZoneType | null | 'void')[][], ceilingHeig
     }
   }
 
-  const floorArea = totalCells * 1;
+  const floorArea = totalCells * 1; // 1m² per cell
   const volume = floorArea * ceilingHeight;
 
   return { totalCells, zoneCounts, floorArea, volume };
-}
-
-export function getNetHabitableCells(grid: (ZoneType | null | 'void')[][]): number {
-  const excluded = new Set(['storage', 'exit']);
-  let count = 0;
-  for (const row of grid) {
-    for (const cell of row) {
-      if (cell !== 'void' && cell !== null && !excluded.has(cell)) {
-        count++;
-      }
-    }
-  }
-  return count;
-}
-
-export function getUsableCells(grid: (ZoneType | null | 'void')[][]): number {
-  let count = 0;
-  for (const row of grid) {
-    for (const cell of row) {
-      if (cell !== 'void') count++;
-    }
-  }
-  return count;
 }

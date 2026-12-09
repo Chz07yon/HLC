@@ -1,5 +1,5 @@
-import type { ZoneType } from '../types';
-import { GOV_COLORS, ZONE_LABELS } from '../constants';
+import { ZoneType } from '../types';
+import { ZONE_COLORS, ZONE_LABELS, ZONE_ICONS } from '../constants';
 import { useLayoutStore } from '../store/useLayoutStore';
 import { memo } from 'react';
 
@@ -7,10 +7,9 @@ interface GridCellProps {
   x: number;
   y: number;
   zone: ZoneType | null | 'void';
-  highlighted?: boolean;
 }
 
-export const GridCell = memo(function GridCell({ x, y, zone, highlighted = false }: GridCellProps) {
+export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
   const { selectedZone } = useLayoutStore();
   const isVoid = zone === 'void';
 
@@ -19,17 +18,17 @@ export const GridCell = memo(function GridCell({ x, y, zone, highlighted = false
   let label: string;
 
   if (isVoid) {
-    backgroundColor = GOV_COLORS.zone.void;
-    icon = GOV_COLORS.zoneIcon.void;
+    backgroundColor = ZONE_COLORS.void;
+    icon = ZONE_ICONS.void;
     label = ZONE_LABELS.void;
   } else if (zone) {
-    backgroundColor = GOV_COLORS.zone[zone];
-    icon = GOV_COLORS.zoneIcon[zone];
+    backgroundColor = ZONE_COLORS[zone];
+    icon = ZONE_ICONS[zone];
     label = ZONE_LABELS[zone];
   } else {
-    backgroundColor = GOV_COLORS.zone.empty;
-    icon = GOV_COLORS.zoneIcon.empty;
-    label = ZONE_LABELS.empty;
+    backgroundColor = ZONE_COLORS.null;
+    icon = ZONE_ICONS.null;
+    label = ZONE_LABELS.null;
   }
 
   const isSelected = selectedZone && zone === selectedZone;
@@ -40,10 +39,10 @@ export const GridCell = memo(function GridCell({ x, y, zone, highlighted = false
         isVoid
           ? 'cursor-not-allowed opacity-50'
           : 'cursor-crosshair'
-      } ${isSelected ? 'ring-2 ring-blue-600 ring-offset-2 ring-offset-white' : ''} ${highlighted ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-white' : ''}`}
+      } ${isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-space-bg' : ''}`}
       style={{
         backgroundColor: zone ? backgroundColor : backgroundColor + '40',
-        borderColor: zone ? 'transparent' : '#E2E8F0',
+        borderColor: zone ? 'transparent' : '#333344',
         borderWidth: zone ? 0 : 1,
         borderStyle: 'solid',
       }}
@@ -52,13 +51,8 @@ export const GridCell = memo(function GridCell({ x, y, zone, highlighted = false
     >
       <span className="text-xs opacity-80 pointer-events-none">{icon}</span>
       {zone && !isVoid && (
-        <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 bg-white border border-gray-300 rounded text-xs whitespace-nowrap opacity-0 transition-opacity pointer-events-none z-10 shadow-sm">
+        <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 bg-space-card border border-space-border rounded text-xs whitespace-nowrap opacity-0 transition-opacity pointer-events-none z-10">
           {label}
-        </div>
-      )}
-      {highlighted && (
-        <div className="absolute inset-0 border-2 rounded pointer-events-none" style={{ borderColor: '#F59E0B' }}>
-          <div className="absolute inset-1 border-2 rounded" style={{ borderColor: '#F59E0B', animation: 'pulse 1.5s ease-in-out infinite' }} />
         </div>
       )}
     </div>
@@ -66,17 +60,3 @@ export const GridCell = memo(function GridCell({ x, y, zone, highlighted = false
 });
 
 GridCell.displayName = 'GridCell';
-
-// Add CSS for pulse animation
-if (typeof document !== 'undefined' && !document.getElementById('grid-cell-styles')) {
-  const style = document.createElement('style');
-  style.id = 'grid-cell-styles';
-  style.textContent = `
-    @keyframes pulse {
-      0% { transform: scale(1); opacity: 0.8; }
-      50% { transform: scale(1.1); opacity: 0.4; }
-      100% { transform: scale(1); opacity: 0.8; }
-    }
-  `;
-  document.head.appendChild(style);
-}

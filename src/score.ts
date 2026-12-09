@@ -1,5 +1,6 @@
-import type { Issue, Severity, Category } from './rules';
+﻿import type { Issue, Severity, Category } from './rules';
 import type { Layout, ZoneType } from './types';
+import { getMinVolumePerPerson as getMinVolumePerPersonRules } from './rules';
 
 // ============================================================================
 // Types
@@ -7,7 +8,7 @@ import type { Layout, ZoneType } from './types';
 
 export interface ScoreBreakdown {
   volume: number;
-  adjacency: number;
+  noise: number;
   exits: number;
   completeness: number;
 }
@@ -15,6 +16,7 @@ export interface ScoreBreakdown {
 export interface ScoreResult {
   total: number;
   breakdown: ScoreBreakdown;
+  resilience?: number; // Separate resilience sub-score for scenarios
 }
 
 export interface Suggestion {
@@ -34,10 +36,10 @@ const PENALTIES: Record<Severity, number> = {
 };
 
 const WEIGHTS = {
-  volume: 0.30,
+  volume: 0.25,
+  noise: 0.25,
   exits: 0.30,
-  adjacency: 0.25,
-  completeness: 0.15,
+  completeness: 0.20,
 } as const;
 
 // ============================================================================
@@ -52,13 +54,11 @@ function getCategoryScore(issues: Issue[], category: Category): number {
   let score = 100;
   for (const issue of issues) {
     if (issue.category === category) {
-      // For adjacency, use touchingCount to scale penalty
-      if (category === 'adjacency' && issue.touchingCount) {
-        // Base penalty is 10, scaled by touchingCount
-        // This is already reflected in the issue message, but we apply the same logic here
-        const basePenalty = 10;
-        const additionalPenalty = Math.max(0, (issue.touchingCount || 1) - 1) * 5;
-        const penalty = Math.min(basePenalty + additionalPenalty, 20);
+      // For noise, use touchingCount to scale penalty
+      if (category === 'noise' && issue.touchingCount) {
+        // Base penalty is 10, scaled by number of affected cells
+        // Cap at 20 per zone
+        const penalty = Math.min(10 + Math.floor((issue.touchingCount - 1) / 2) * 5, 20);
         score -= penalty;
       } else {
         score -= PENALTIES[issue.severity];
@@ -76,23 +76,46 @@ function getCategoryScore(issues: Issue[], category: Category): number {
  * Computes the habitat layout score based on issues.
  * Each category starts at 100, penalties applied per issue severity,
  * then weighted combination produces total score.
+ * Resilience score is computed separately for scenarios.
  */
-export function computeScore(issues: Issue[], _layout: Layout): ScoreResult {
+export function computeScore(issues: Issue[]): ScoreResult {
   const breakdown: ScoreBreakdown = {
     volume: getCategoryScore(issues, 'volume'),
-    adjacency: getCategoryScore(issues, 'adjacency'),
+    noise: getCategoryScore(issues, 'noise'),
     exits: getCategoryScore(issues, 'egress'),
     completeness: getCategoryScore(issues, 'requirements'),
   };
 
   const total = Math.round(
     breakdown.volume * WEIGHTS.volume +
+    breakdown.noise * WEIGHTS.noise +
     breakdown.exits * WEIGHTS.exits +
-    breakdown.adjacency * WEIGHTS.adjacency +
     breakdown.completeness * WEIGHTS.completeness
   );
 
   return { total: clamp(total, 0, 100), breakdown };
+}
+
+/**
+ * Computes resilience score from scenario issues.
+ * Separate from base score.
+ */
+export function computeResilienceScore(scenarioIssues: Issue[]): number {
+  let score = 100;
+  
+  for (const issue of scenarioIssues) {
+    if (issue.category === 'scenario') {
+      if (issue.severity === 'critical') {
+        score -= 15; // Zone loses access
+      } else if (issue.severity === 'warning') {
+        score -= 8;  // Zone exceeds distance
+      } else {
+        score -= 3;  // Long evacuation time
+      }
+    }
+  }
+  
+  return clamp(score, 0, 100);
 }
 
 // ============================================================================
@@ -114,7 +137,7 @@ export function generateSuggestions(issues: Issue[], layout: Layout): Suggestion
   const { settings, grid } = layout;
 
   // Pre-compute zone areas for volume suggestions
-  const zoneAreas = computeZoneAreas(grid, settings.crewSize);
+  const zoneAreas = computeZoneAreas(grid, settings.crewSize, settings.missionDays);
 
   for (const issue of issues) {
     const suggestion = createSuggestionForIssue(issue, zoneAreas, settings);
@@ -126,16 +149,17 @@ export function generateSuggestions(issues: Issue[], layout: Layout): Suggestion
   return suggestions;
 }
 
-function computeZoneAreas(grid: (ZoneType | null | 'void')[][], crewSize: number): Map<ZoneType, ZoneAreaInfo> {
+function computeZoneAreas(grid: (ZoneType | null | 'void')[][], crewSize: number, missionDays: number): Map<ZoneType, ZoneAreaInfo> {
   const map = new Map<ZoneType, ZoneAreaInfo>();
   const minAreaPerPerson: Record<ZoneType, number> = {
     sleep: 1.5,
     hygiene: 0.5,
     food: 1.0,
-    exercise: 1.5,
+    exercise: getExerciseMinAreaPerPerson(missionDays),
     work: 1.0,
-    medical: 0.5,
+    medical: getMedicalMinAreaPerPerson(missionDays),
     storage: 0.5,
+    eclss: 0.5,
     exit: 0,
   };
 
@@ -144,7 +168,7 @@ function computeZoneAreas(grid: (ZoneType | null | 'void')[][], crewSize: number
   for (const row of grid) {
     for (const cell of row) {
       if (cell && cell !== 'void') {
-        counts.set(cell, (counts.get(cell) || 0) + 1);
+        counts.set(cell, (counts.get(cell) ?? 0) + 1);
       }
     }
   }
@@ -163,6 +187,18 @@ function computeZoneAreas(grid: (ZoneType | null | 'void')[][], crewSize: number
   return map;
 }
 
+function getExerciseMinAreaPerPerson(missionDays: number): number {
+  if (missionDays < 30) return 1.0;
+  if (missionDays <= 180) return 1.5;
+  return 2.0;
+}
+
+function getMedicalMinAreaPerPerson(missionDays: number): number {
+  if (missionDays < 30) return 0.5;
+  if (missionDays <= 180) return 0.75;
+  return 1.0;
+}
+
 function createSuggestionForIssue(
   issue: Issue,
   zoneAreas: Map<ZoneType, ZoneAreaInfo>,
@@ -176,7 +212,7 @@ function createSuggestionForIssue(
         // Total volume shortfall
         const totalCells = Array.from(zoneAreas.values()).reduce((sum, z) => sum + z.currentArea, 0);
         const totalVolume = totalCells * 2.5;
-        const requiredVolume = settings.crewSize * getMinVolumePerPerson(settings.missionDays);
+        const requiredVolume = settings.crewSize * getMinVolumePerPersonRules(settings.missionDays);
         const shortfall = Math.ceil(requiredVolume - totalVolume);
         return {
           issueId: issue.id,
@@ -198,14 +234,14 @@ function createSuggestionForIssue(
       break;
     }
 
-    case 'adjacency': {
-      // Extract zones from message like "Noise conflict: exercise adjacent to sleep"
-      const match = message.match(/Noise conflict: (\w+) adjacent to (\w+)/);
+    case 'noise': {
+      // Extract zones from message like "Noise exposure in sleep zone: ... sources: exercise, work"
+      const match = /Noise exposure in (\w+) zone:.*sources: ([^)]+)/.exec(message);
       if (match) {
-        const [, zoneA, zoneB] = match;
+        const [, sensitiveZone, sourceZones] = match;
         return {
           issueId: id,
-          text: `Move ${formatZoneName(zoneA)} at least 2 cells away from ${formatZoneName(zoneB)}`,
+          text: `Reduce noise from ${sourceZones.split(', ').map(s => formatZoneName(s.trim())).join(', ')} near ${formatZoneName(sensitiveZone)} (add distance or barriers)`,
           priority: severity,
         };
       }
@@ -214,7 +250,7 @@ function createSuggestionForIssue(
 
     case 'egress': {
       if (message.includes('no path to any exit') || message.includes('unreachable')) {
-        const zoneMatch = message.match(/Zone "(\w+)"/);
+        const zoneMatch = /Zone "(\w+)"/.exec(message);
         if (zoneMatch) {
           return {
             issueId: id,
@@ -225,8 +261,8 @@ function createSuggestionForIssue(
       }
 
       if (message.includes('exceeds max egress distance')) {
-        const zoneMatch = message.match(/Zone "(\w+)"/);
-        const maxMatch = message.match(/max egress distance \((\d+)m/);
+        const zoneMatch = /Zone "(\w+)"/.exec(message);
+        const maxMatch = /max egress distance \((\d+)m/.exec(message);
         if (zoneMatch && maxMatch) {
           return {
             issueId: id,
@@ -238,7 +274,7 @@ function createSuggestionForIssue(
 
       if (message.includes('Insufficient exits')) {
         const needed = settings.crewSize > 3 ? 2 : 1;
-        const exits = cells?.length || 0;
+        const exits = cells?.length ?? 0;
         const toAdd = needed - exits;
         return {
           issueId: id,
@@ -251,7 +287,7 @@ function createSuggestionForIssue(
 
     case 'requirements': {
       if (message.includes('Missing required zone:')) {
-        const zoneMatch = message.match(/Missing required zone: (\w+)/);
+        const zoneMatch = /Missing required zone: (\w+)/.exec(message);
         if (zoneMatch) {
           return {
             issueId: id,
@@ -270,11 +306,12 @@ function createSuggestionForIssue(
       }
 
       if (message.includes('buffer')) {
-        const match = message.match(/buffer from (\w+) zone/);
+        const match = /(\w+) zone requires (\d+)-cell buffer from (\w+) zone/.exec(message);
         if (match) {
+          const [, sensitiveZone, bufferCount, sourceZone] = match;
           return {
             issueId: id,
-            text: `Add 1-cell buffer between Sleep and ${formatZoneName(match[1])}`,
+            text: `Add ${bufferCount}-cell buffer between ${formatZoneName(sensitiveZone)} and ${formatZoneName(sourceZone)}`,
             priority: severity,
           };
         }
@@ -283,9 +320,67 @@ function createSuggestionForIssue(
       if (message.includes('Medical area must be')) {
         return {
           issueId: id,
-          text: `Increase Medical area to at least 1 m² per person`,
+          text: `Increase Medical area to at least ${getMedicalMinAreaPerPerson(settings.missionDays)} m² per person`,
           priority: severity,
         };
+      }
+
+      if (message.includes('Exercise area must be')) {
+        return {
+          issueId: id,
+          text: `Increase Exercise area to at least ${getExerciseMinAreaPerPerson(settings.missionDays)} m² per person`,
+          priority: severity,
+        };
+      }
+      break;
+    }
+
+    case 'scenario': {
+      if (issue.scenarioType === 'exit-blocked') {
+        if (message.includes('no path to any exit') || message.includes('unreachable')) {
+          const zoneMatch = /Zone "(\w+)"/.exec(message);
+          if (zoneMatch) {
+            return {
+              issueId: id,
+              text: `[Exit Blocked] Connect ${formatZoneName(zoneMatch[1])} to remaining exits via corridor`,
+              priority: severity,
+            };
+          }
+        }
+        if (message.includes('exceeds max egress distance')) {
+          const zoneMatch = /Zone "(\w+)"/.exec(message);
+          const maxMatch = /max egress distance \((\d+)m\)/.exec(message);
+          if (zoneMatch && maxMatch) {
+            return {
+              issueId: id,
+              text: `[Exit Blocked] Shorten path from ${formatZoneName(zoneMatch[1])} to exit (max ${maxMatch[1]}m)`,
+              priority: severity,
+            };
+          }
+        }
+      }
+      if (issue.scenarioType === 'fire') {
+        if (message.includes('no path to any exit') || message.includes('unreachable')) {
+          const zoneMatch = /Zone "(\w+)"/.exec(message);
+          if (zoneMatch) {
+            return {
+              issueId: id,
+              text: `[Fire] ${formatZoneName(zoneMatch[1])} cut off - add alternative exit route`,
+              priority: severity,
+            };
+          }
+        }
+        if (message.includes('evacuation time')) {
+          const zoneMatch = /Zone "(\w+)"/.exec(message);
+          const timeMatch = /evacuation time (\d+)s/.exec(message);
+          if (zoneMatch && timeMatch) {
+            return {
+              issueId: id,
+              text: `[Fire] ${formatZoneName(zoneMatch[1])} evacuation time ${timeMatch[1]}s - consider closer exit`,
+              priority: severity,
+            };
+          }
+        }
       }
       break;
     }
@@ -299,12 +394,6 @@ function createSuggestionForIssue(
   };
 }
 
-function getMinVolumePerPerson(missionDays: number): number {
-  if (missionDays < 30) return 10;
-  if (missionDays <= 180) return 15;
-  return 20;
-}
-
 function formatZoneName(zone: string): string {
   const names: Record<string, string> = {
     sleep: 'Sleep Quarters',
@@ -315,6 +404,7 @@ function formatZoneName(zone: string): string {
     medical: 'Medical Bay',
     storage: 'Storage',
     exit: 'Airlock/Exit',
+    eclss: 'ECLSS (Life Support)',
   };
   return names[zone] || zone;
 }
@@ -327,6 +417,12 @@ export function getScoreColor(score: number): { bg: string; text: string; label:
   if (score >= 80) return { bg: '#2ecc71', text: '#2ecc71', label: 'Good' };
   if (score >= 50) return { bg: '#f39c12', text: '#f39c12', label: 'Fair' };
   return { bg: '#e74c3c', text: '#e74c3c', label: 'Poor' };
+}
+
+export function getResilienceColor(score: number): { bg: string; text: string; label: string } {
+  if (score >= 80) return { bg: '#2ecc71', text: '#2ecc71', label: 'Resilient' };
+  if (score >= 50) return { bg: '#f39c12', text: '#f39c12', label: 'Moderate' };
+  return { bg: '#e74c3c', text: '#e74c3c', label: 'Vulnerable' };
 }
 
 export function getSeverityColor(severity: Severity): { bg: string; border: string; text: string; icon: string } {
