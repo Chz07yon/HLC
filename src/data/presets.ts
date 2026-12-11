@@ -3,9 +3,9 @@ import { GRID_SIZE } from '../constants';
 
 // Helper to create a grid with shape mask applied
 function createBaseGrid(shape: SavedLayout['settings']['shape'], width: number, height: number): (ZoneType | null | 'void')[][] {
-  const grid: (ZoneType | null | 'void')[][] = Array(GRID_SIZE)
+  const grid: (ZoneType | null | 'void')[][] = Array<ZoneType | null | 'void'>(GRID_SIZE)
     .fill(null)
-    .map(() => Array(GRID_SIZE).fill(null));
+    .map(() => Array<ZoneType | null | 'void'>(GRID_SIZE).fill(null));
 
   const centerX = GRID_SIZE / 2;
   const centerY = GRID_SIZE / 2;
@@ -200,7 +200,12 @@ export const PRESET_LAYOUTS: SavedLayout[] = [
 export function seedPresetsIfEmpty(): void {
   try {
     const existing = localStorage.getItem('habitat-saved-layouts');
-    if (!existing || JSON.parse(existing).length === 0) {
+    if (!existing) {
+      localStorage.setItem('habitat-saved-layouts', JSON.stringify(PRESET_LAYOUTS));
+      return;
+    }
+    const parsed = JSON.parse(existing) as unknown;
+    if (!Array.isArray(parsed) || parsed.length === 0) {
       localStorage.setItem('habitat-saved-layouts', JSON.stringify(PRESET_LAYOUTS));
     }
   } catch {

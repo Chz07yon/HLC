@@ -7,7 +7,7 @@ function readSavedLayouts(): SavedLayout[] {
   try {
     const data = localStorage.getItem(STORAGE_KEY);
     if (!data) return [];
-    const parsed = JSON.parse(data);
+    const parsed = JSON.parse(data) as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(isValidSavedLayout);
   } catch {
@@ -57,7 +57,7 @@ export function saveLayout(layout: Layout, name?: string): SavedLayout {
 
   const savedLayout: SavedLayout = {
     ...layout,
-    name: name || layout.name,
+    name: name ?? layout.name,
     savedAt: new Date().toISOString(),
     version: LAYOUT_VERSION,
   };
@@ -133,16 +133,22 @@ export function exportLayout(layout: Layout): string {
 
 export function importLayout(json: string): SavedLayout | null {
   try {
-    const data = JSON.parse(json);
+    const data = JSON.parse(json) as Record<string, unknown>;
 
     // Handle both direct layout and wrapped export format
     let layout: Layout;
-    if (data.layout && data.version) {
+    const hasLayout = typeof data.layout === 'object' && data.layout !== null;
+    const hasVersion = typeof data.version === 'number';
+    if (hasLayout && hasVersion) {
       // Wrapped export format
-      layout = data.layout;
-    } else if (data.id && data.settings && data.grid) {
+      layout = data.layout as Layout;
+    } else if (
+      typeof data.id === 'string' &&
+      typeof data.settings === 'object' &&
+      Array.isArray(data.grid)
+    ) {
       // Direct layout format
-      layout = data;
+      layout = data as unknown as Layout;
     } else {
       throw new Error('Invalid layout format');
     }

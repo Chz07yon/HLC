@@ -365,3 +365,14 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
     exampleLayout: createLunarLayout(),
   },
 ];
+
+// ============================================================================
+// Saved Layout Types
+// ============================================================================
+
+export const LAYOUT_VERSION = 1;
+
+export interface SavedLayout extends Layout {
+  savedAt: string;
+  version: number;
+}
