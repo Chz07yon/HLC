@@ -15,6 +15,12 @@ export type MissionProfile = 'short' | 'medium' | 'long';
 
 export type ScenarioType = 'exit-blocked' | 'fire';
 
+export type OverlayType = 'none' | 'noise' | 'egress' | 'zoneArea';
+
+export type ToolType = 'brush' | 'rectangle' | 'flood' | 'line' | 'eraser' | 'select';
+
+export type TabType = 'score' | 'issues' | 'scenarios' | 'rules';
+
 export interface Settings {
   crewSize: number;
   missionDays: number;
@@ -51,6 +57,112 @@ export interface Layout {
   settings: Settings;
   grid: (ZoneType | null | 'void')[][];
   createdAt: string;
+}
+
+export interface LayoutState {
+  currentLayout: Layout | null;
+  settings: Settings;
+  selectedZone: ZoneType | null;
+  isPainting: boolean;
+  paintAction: 'paint' | 'erase' | null;
+  rulesEditorOpen: boolean;
+  activeTool: ToolType;
+  toolState: ToolState | null;
+  viewport: Viewport;
+  overlayMode: OverlayType;
+  selection: Selection | null;
+  highlightedCells: Set<string>;
+  showGridLines: boolean;
+  activeTab: TabType;
+  activeScenario: 'exit-blocked' | 'fire' | null;
+  exitBlockedIndex: number;
+  fireZone: ZoneType;
+  sourcesModalOpen: boolean;
+}
+
+export interface Viewport {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+export interface Selection {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ToolState {
+  type: ToolType;
+  startX?: number;
+  startY?: number;
+  currentX?: number;
+  currentY?: number;
+  previewCells?: [number, number][];
+}
+
+export interface HoverInfo {
+  x: number;
+  y: number;
+  zone: ZoneType | null | 'void';
+  distanceToExit: number | null;
+  noiseLevel: number | null;
+}
+
+export interface Issue {
+  id: string;
+  severity: 'critical' | 'warning' | 'info';
+  category: 'volume' | 'noise' | 'egress' | 'requirements' | 'scenario';
+  message: string;
+  cells?: [number, number][];
+  touchingCount?: number;
+  scenarioType?: string;
+  rule?: string;
+  basis?: string;
+}
+
+export interface ScoreBreakdown {
+  volume: number;
+  noise: number;
+  exits: number;
+  completeness: number;
+}
+
+export interface ScoreResult {
+  total: number;
+  breakdown: ScoreBreakdown;
+  resilience?: number;
+}
+
+export interface Suggestion {
+  issueId: string;
+  text: string;
+  priority: 'critical' | 'warning' | 'info';
+}
+
+export interface ScenarioResult {
+  type: ScenarioType;
+  description: string;
+  issues: Issue[];
+  resilienceScore: number;
+  affectedZones: Map<ZoneType, { unreachable: number; longPath: number; evacuationTime: number }>;
+}
+
+export interface ZoneAreaInfo {
+  zone: ZoneType;
+  currentArea: number;
+  requiredArea: number;
+  shortfall: number;
+  adequacy: 'critical' | 'warning' | 'good' | 'excellent';
+}
+
+export interface OverlayData {
+  type: OverlayType;
+  cellValues: Map<string, number>;
+  minValue: number;
+  maxValue: number;
+  legend: { label: string; color: string; value: number }[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -92,7 +204,6 @@ export interface MissionPreset {
   exampleLayout: Layout;
 }
 
-// Default rules config for reference in editor
 export const DEFAULT_RULES_CONFIG_OVERRIDE: RulesConfigOverride = {
   volume: {
     minVolumePerPerson: { short: 10, medium: 15, long: 20 },
@@ -133,6 +244,13 @@ export const DEFAULT_RULES_CONFIG_OVERRIDE: RulesConfigOverride = {
   },
 };
 
+export const LAYOUT_VERSION = 1;
+
+export interface SavedLayout extends Layout {
+  savedAt: string;
+  version: number;
+}
+
 // ============================================================================
 // Mission Presets with Example Layouts
 // ============================================================================
@@ -159,7 +277,6 @@ function setZone(grid: (ZoneType | null | 'void')[][], zone: ZoneType, cells: [n
 }
 
 // HOPE Analog: 2 crew, 10 days, two-module
-// Habitat circle (r=4) + Utility circle (r=2.5) + connector
 function createHopeLayout(): Layout {
   const grid = createVoidGrid();
   const centerR = 10, centerC = 10;
@@ -169,7 +286,7 @@ function createHopeLayout(): Layout {
     for (let c = 0; c < 20; c++) {
       const dr = r - centerR;
       const dc = c - (centerC - 7);
-      if (dr * dr + dc * dc <= 16) { // radius 4
+      if (dr * dr + dc * dc <= 16) {
         grid[r][c] = null;
       }
     }
@@ -180,7 +297,7 @@ function createHopeLayout(): Layout {
     for (let c = 0; c < 20; c++) {
       const dr = r - centerR;
       const dc = c - (centerC + 7);
-      if (dr * dr + dc * dc <= 6.25) { // radius 2.5
+      if (dr * dr + dc * dc <= 6.25) {
         grid[r][c] = null;
       }
     }
@@ -321,7 +438,7 @@ function createLunarLayout(): Layout {
 
 export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
   {
-    id: 'hope-analog',
+    id: 'preset-hope',
     name: 'HOPE Analog',
     description: 'NASA HOPE transit habitat analog - dual-module design for transit + surface operations. Two connected circular modules.',
     crewSize: 2,
@@ -332,7 +449,7 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
     exampleLayout: createHopeLayout(),
   },
   {
-    id: 'gaganyaan-leo',
+    id: 'preset-gaganyaan',
     name: 'Gaganyaan LEO',
     description: 'ISRO Gaganyaan orbital mission - compact capsule layout for 3 crew, 7-day LEO mission.',
     crewSize: 3,
@@ -343,7 +460,7 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
     exampleLayout: createGaganyaanLayout(),
   },
   {
-    id: 'station-bas',
+    id: 'preset-station',
     name: 'Station-Class (BAS)',
     description: 'ISS-style station module - long-duration research platform for 6 crew, 180 days. Rectangular layout with two exits.',
     crewSize: 6,
@@ -354,7 +471,7 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
     exampleLayout: createStationLayout(),
   },
   {
-    id: 'lunar-2040',
+    id: 'preset-lunar',
     name: 'Lunar Surface 2040',
     description: 'NASA Artemis Base Camp concept - extended lunar surface stay for 4 crew, 500 days. L-shaped habitat.',
     crewSize: 4,
@@ -365,14 +482,3 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
     exampleLayout: createLunarLayout(),
   },
 ];
-
-// ============================================================================
-// Saved Layout Types
-// ============================================================================
-
-export const LAYOUT_VERSION = 1;
-
-export interface SavedLayout extends Layout {
-  savedAt: string;
-  version: number;
-}
