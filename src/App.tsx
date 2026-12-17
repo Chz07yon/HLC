@@ -2,6 +2,7 @@ import { Sidebar } from './components/Sidebar';
 import { Grid } from './components/Grid';
 import { ResultsPanel } from './components/ResultsPanel';
 import { Header } from './components/Header';
+import { DemoTour } from './components/DemoTour';
 
 export default function App() {
   return (
@@ -12,6 +13,7 @@ export default function App() {
         <Grid />
         <ResultsPanel />
       </div>
+      <DemoTour />
     </div>
   );
 }

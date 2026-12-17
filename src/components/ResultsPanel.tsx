@@ -1,13 +1,14 @@
 ﻿import { useLayoutStore } from '../store/useLayoutStore';
 import { CEILING_HEIGHT, ZONE_LABELS, ZONE_COLORS } from '../constants';
 import { calculateStats } from '../utils/gridUtils';
-import { analyze, getNetHabitableCells } from '../rules';
+import { getNetHabitableCells } from '../rules';
 import { computeScore, generateSuggestions, getScoreColor, getSeverityColor, getResilienceColor } from '../score';
 import { runExitBlockedScenario, runFireScenario, type ScenarioResult } from '../scenarios';
 import { RulesEditorDrawer } from './RulesEditorDrawer';
 import { RuleSourcesModalContent } from './RuleSourcesModal';
 import { ZONE_TYPES, type ZoneType } from '../types';
 import { useState, useMemo, useEffect } from 'react';
+import { useMemoizedAnalyze } from '../hooks/useMemoizedAnalyze';
 
 export function ResultsPanel() {
   const { currentLayout, rulesEditorOpen, openRulesEditor } = useLayoutStore();
@@ -28,11 +29,8 @@ export function ResultsPanel() {
     return grid.flatMap((row, r) => row.map((cell, c) => cell === 'exit' ? [r, c] as [number, number] : null)).filter(Boolean) as [number, number][];
   }, [currentLayout]);
 
-  // Compute issues, score, and suggestions
-  const issues = useMemo(() => {
-    if (!currentLayout) return [];
-    return analyze(currentLayout);
-  }, [currentLayout]);
+  // Compute issues, score, and suggestions (memoized with cache key)
+  const issues = useMemoizedAnalyze(currentLayout);
   
   const scoreResult = useMemo(() => computeScore(issues), [issues]);
   const suggestions = useMemo(() => {

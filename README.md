@@ -1,68 +1,34 @@
 # Habitat Layout Creator
 
-An interactive habitat layout design tool for space missions. Design, validate, and compare habitat layouts with real-time analysis.
-
-![Habitat Layout Creator](https://img.shields.io/badge/React-18-61DAFB?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite)
-![Tailwind](https://img.shields.io/badge/Tailwind-3-38B2AC?logo=tailwindcss)
-![Tests](https://img.shields.io/badge/Tests-44_passing-brightgreen)
+A browser-based habitat layout design and analysis tool for space missions. Design, analyze, and validate habitat layouts with automated rule checking, scoring, and emergency scenario simulation.
 
 ## Features
 
-### 🎨 Interactive Grid Editor
-- **30×30 grid** — 1 cell = 1m², 30px rendering
-- **8 zone types**: Sleep, Exercise, Hygiene, Food, Work, Medical, Storage, Exit
-- **Click & drag** to paint zones, right-click to erase
-- **Keyboard shortcuts**: `1-8` for zones, `E` for eraser
-- **Void cells** automatically masked by habitat shape (rectangle, L-shape, circle)
+### Layout Design
+- **Interactive Grid Editor** - Paint zones on a responsive grid with mouse/touch
+- **Zone Palette** - 11 zone types: Sleep, Hygiene, Food, Exercise, Work, Medical, Storage, ECLSS, Exit, Void
+- **Mission Profiles** - Short (<30 days), Medium (30-180 days), Long (>180 days) with profile-based rules
+- **Habitat Shapes** - Rectangle, L-Shape, Circle with configurable dimensions
 
-### 📊 Real-time Analysis
-- **Volume per crew** vs mission-length thresholds (<30d: 10m³, 30-180d: 15m³, >180d: 20m³)
-- **Per-zone minimums** scaled by crew size
-- **Adjacency conflicts**: Exercise/Work ↔ Sleep/Medical, Hygiene ↔ Food
-- **Egress paths**: BFS to exits, max distance (≤3 crew: 15m, >3: 10m)
-- **Requirements**: Sleep, Food, Hygiene, Medical, Work always required; Exercise for >30d missions
+### Analysis & Validation
+- **Automated Rule Engine** - 4 categories: Volume, Noise, Egress, Requirements
+- **Profile-Based Thresholds** - Rules adapt to mission duration and crew size
+- **Scoring System** - Weighted composite score (Volume 25%, Noise 25%, Egress 30%, Completeness 20%)
+- **Actionable Suggestions** - Specific fix recommendations for every issue
 
-### 🏆 Scoring System
-- **0-100 score** with weighted categories:
-  - Volume: 30%
-  - Exits: 30%
-  - Adjacency: 25%
-  - Completeness: 15%
-- **Penalties**: Critical -25, Warning -10, Info -3
-- **Color-coded gauge**: 🔴 <50, 🟡 50-79, 🟢 ≥80
+### Emergency Scenarios
+- **Exit Blocked** - Simulate any exit blocked, recalculates egress paths
+- **Fire Scenario** - Simulate fire in any zone, computes evacuation times
+- **Resilience Scoring** - Separate resilience score for scenario readiness
 
-### 💡 Actionable Suggestions
-- "Move Exercise at least 2 cells away from Sleep"
-- "Add ~12 m² to Sleep for 6 crew"
-- "Add a second exit on the opposite side"
-- Click any issue to highlight affected cells on grid
+### Advanced Features
+- **Rules Editor** - Live override of all thresholds (volume, noise, egress, requirements)
+- **Rule Sources Modal** - View all rules with NASA/ESA/ISRO references
+- **Mission Presets** - 4 inspired-by-real-missions starting points
+- **Demo Tour** - 8-step guided walkthrough
+- **Local Persistence** - Layouts saved to localStorage
 
-### 💾 Persistence & Sharing
-- **localStorage** — layouts survive browser refresh
-- **Save/Load/Delete/Duplicate** named layouts
-- **Export JSON** — download or copy to clipboard
-- **Import JSON** — file upload or paste, with validation
-- **3 Preset layouts**: "Bad Example", "Good Example", "ISS Style"
-
-### ⚖️ Layout Comparison
-- **Side-by-side** read-only grids
-- **Dual score gauges** with category breakdown bars
-- **Winner badges** per category (🟢 Better / 🔴 Worse)
-- **Key metrics**: Volume/crew, floor area, issue counts
-
-### ⌨️ Keyboard Shortcuts
-| Key | Action |
-|-----|--------|
-| `1-8` | Select zone (Sleep, Exercise, Hygiene, Food, Work, Medical, Storage, Exit) |
-| `E` | Eraser / Clear selection |
-| `Ctrl+Z` | Undo |
-| `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
-| `?` / `Ctrl+H` | Show shortcuts help |
-| `Click+Drag` | Paint selected zone |
-| `Right-click` | Erase cell |
-| `Click issue` | Highlight affected cells |
+---
 
 ## Quick Start
 
@@ -70,79 +36,198 @@ An interactive habitat layout design tool for space missions. Design, validate, 
 # Install dependencies
 npm install
 
-# Start development server
+# Development server
 npm run dev
-# → http://localhost:5173
+
+# Production build
+npm run build
+
+# Preview production build
+npm run preview
 
 # Run tests
 npx vitest run
 
-# Production build
-npm run build
-# → dist/ folder ready for deployment
-```
-
-## Deploy to Vercel
-
-1. Push to GitHub
-2. Import repository in Vercel
-3. Vercel auto-detects Vite:
-   - Build Command: `npm run build`
-   - Output Directory: `dist`
-4. Deploy!
-
-The `vercel.json` includes SPA rewrites and asset caching headers.
-
-## Project Structure
-
-```
-src/
-├── data/
-│   └── presets.ts          # 3 preset layouts
-├── utils/
-│   ├── gridUtils.ts        # Grid generation, shape masks, stats
-│   ├── storage.ts          # localStorage persistence
-│   └── history.ts          # Undo/redo logic
-├── components/
-│   ├── Sidebar.tsx         # Settings + LayoutManager
-│   ├── Grid.tsx            # Grid editor with live stats
-│   ├── GridCell.tsx        # Individual cell with highlight
-│   ├── ResultsPanel.tsx    # Score gauge, issues, suggestions
-│   ├── LayoutManager.tsx   # Save/load/export/import UI
-│   ├── CompareModal.tsx    # Side-by-side comparison
-│   ├── OnboardingTooltip.tsx # First-time user tour
-│   └── ShortcutsHelp.tsx   # Keyboard cheatsheet modal
-├── store/
-│   └── useLayoutStore.ts   # Zustand store with history
-├── rules.ts                # Pure analyze() → Issue[]
-├── score.ts                # computeScore() + generateSuggestions()
-├── types.ts                # TypeScript interfaces
-├── constants.ts            # Colors, labels, config
-└── App.tsx                 # Main shell + keyboard handler
-```
-
-## Tech Stack
-
-- **React 18** + **TypeScript 5**
-- **Vite 5** for fast dev/build
-- **Zustand** for state management + persistence
-- **Tailwind CSS 3** for styling
-- **Vitest** for unit testing (44 tests)
-- **ESLint** + **TypeScript strict mode**
-
-## Development
-
-```bash
 # Lint
 npm run lint
 
-# Type check
-npx tsc --noEmit
-
-# Test with UI
-npx vitest --ui
+# Playwright smoke tests
+npx playwright test
 ```
+
+---
+
+## Mission Presets
+
+| Preset | Crew | Duration | Shape | Inspiration |
+|--------|------|----------|-------|-------------|
+| **HOPE Analog** | 4 | 45 days | Rectangle | NASA HERA / ISRO Analog missions |
+| **ISS Heritage** | 6 | 180 days | L-Shape | ISS module layout heritage |
+| **Mars Transit** | 4 | 500 days | Rectangle | Deep space transit habitat concepts |
+| **Lunar Gateway** | 4 | 30 days | Circle | NASA Lunar Gateway Hab module |
+
+> **Note**: These presets are *inspired by* real mission concepts and architectures. They are **not official designs** from NASA, ESA, ISRO, or any space agency.
+
+---
+
+## Rule Categories
+
+### Volume
+- Minimum gross volume per person (profile-based: 10/15/20 m³)
+- Per-zone minimum area per person (Sleep 1.5, Hygiene 0.5, Food 1.0, Exercise 1.0-2.0, Work 1.0, Medical 0.5-1.0, Storage 0.5, ECLSS 0.5)
+- Storage and Exit excluded from net habitable volume
+
+### Noise
+- Noise levels per zone (0-3): Exercise/Work=3, Hygiene=2, ECLSS=2, Food/Medical=1, Sleep/Storage/Exit=0
+- Sensitivity per zone (0-3): Sleep/Medical=3, Work=2, Food=1, Exercise/Hygiene/Storage/Exit/ECLSS=0
+- Attenuation: noise at distance d = level / (d + 1) using Chebyshev distance
+- Threshold: effective noise × sensitivity > 1.5
+- Long missions (>180 days): mandatory buffer cells between Sleep/Medical and noisy zones
+
+### Egress
+- Minimum exits: 1 for crew ≤3, 2 for crew >3
+- Maximum path length to exit (profile-based): Short 15/10, Medium 12/8, Long 10/6 meters
+- Storage treated as obstacle (not walkable)
+- Multi-source BFS from all exits computes distance map
+
+### Requirements
+- Always required: Sleep, Food, Hygiene, Medical, Work
+- Exercise required for missions >30 days
+- ECLSS required for missions >30 days
+- Long missions (>180 days): Medical ≥1 m²/person, Exercise ≥2 m²/person
+- Long missions: buffer cells between Sleep/Medical and Exercise/Work zones
+
+---
+
+## Architecture
+
+```
+src/
+├── rules.ts              # Pure rule engine (analyze, checkVolume, checkNoise, checkEgress, checkRequirements)
+├── score.ts              # Scoring & suggestions (computeScore, generateSuggestions)
+├── scenarios.ts          # Emergency scenarios (exit-blocked, fire)
+├── score.test.ts         # 39 scoring tests
+├── rules.test.ts         # 46 rule engine tests
+├── types.ts              # TypeScript types
+├── constants.ts          # Zone colors, labels, icons, grid constants
+├── store/
+│   └── useLayoutStore.ts # Zustand store with persistence
+├── hooks/
+│   ├── useDemoTour.ts    # Demo tour state machine
+│   └── useMemoizedAnalyze.ts # Memoized analyze with cache key
+├── components/
+│   ├── App.tsx           # Root component
+│   ├── Header.tsx        # Top bar with New Layout
+│   ├── Sidebar.tsx       # Settings, zone palette, actions
+│   ├── Grid.tsx          # Grid canvas with debounced painting
+│   ├── GridCell.tsx      # Memoized cell (React.memo + selector)
+│   ├── ResultsPanel.tsx  # Score, issues, suggestions, scenarios
+│   ├── DemoTour.tsx      # 8-step guided tour
+│   ├── RulesEditorDrawer.tsx # Live rules override
+│   └── RuleSourcesModal.tsx  # Rule references
+└── utils/
+    ├── gridUtils.ts      # Grid generation, stats, merging
+    └── history.ts        # Undo/redo (planned)
+```
+
+---
+
+## Performance Optimizations
+
+1. **Memoized `analyze()`** - Cache key based on grid + relevant settings; only re-runs when layout actually changes
+2. **Debounced Drag Painting** - Pointer moves batched at ~60fps (16ms) via `setTimeout`
+3. **Memoized Grid Cells** - `React.memo` + Zustand selector for `selectedZone` only
+4. **Memoized Results** - `useMemo` for issues, score, suggestions, scenarios
+
+---
+
+## ISRO Disclaimer
+
+> **Important**: This tool is an independent, open-source educational and conceptual design aid. It is **not affiliated with, endorsed by, or officially connected to** the Indian Space Research Organisation (ISRO), NASA, ESA, or any other space agency.
+>
+> The rule thresholds, mission profiles, and preset configurations are based on publicly available research, NASA STD-3000/STD-3001, ESA guidelines, and ISRO-AIIMS space medicine research publications. They represent **configurable assumptions** for conceptual design exploration only.
+>
+> **All analyses, scores, and suggestions are for informational purposes only** and must not be used for flight-critical decisions, mission certification, or crew safety assessments without independent verification by qualified space agency engineers and flight surgeons.
+>
+> References to ISRO research areas (e.g., ISRO-AIIMS space medicine research in behavioural health, musculoskeletal, life support) indicate **inspiration from public research domains**, not official ISRO standards or requirements.
+
+---
+
+## Rule Sources & References
+
+The **Rule Sources Modal** (📚 button in Results panel) documents every rule with:
+- Rule ID & category
+- Configurable assumption disclaimer
+- Public reference (NASA STD-3000/3001, ESA, ISRO-AIIMS space medicine, etc.)
+- Link to source document where available
+
+Key references include:
+- NASA STD-3001 Vol 2: Space Flight Human-System Standard
+- NASA STD-3000: Man-Systems Integration Standards (historical)
+- ESA Human Spaceflight Standards
+- ISRO-AIIMS Collaborative Space Medicine Research (behavioural health, musculoskeletal, life support)
+- International Space Station (ISS) heritage requirements
+- Deep Space Gateway / Lunar Gateway concept studies
+
+---
+
+## Testing
+
+```bash
+# Unit tests (Vitest)
+npx vitest run
+# 85 tests: 39 scoring + 46 rules
+
+# E2E smoke tests (Playwright)
+npx playwright test
+# 11 passing tests covering load, presets, analysis, scenarios, rules editor
+```
+
+---
+
+## Building for Production
+
+```bash
+npm run build
+# Outputs to dist/
+# Run `npm run preview` to test production build locally
+```
+
+---
+
+## Deployment (Vercel)
+
+1. Push to GitHub
+2. Import repository in Vercel
+3. Framework preset: **Vite**
+4. Build command: `npm run build`
+5. Output directory: `dist`
+6. Deploy
+
+---
 
 ## License
 
-MIT
+MIT License - See LICENSE file for details.
+
+---
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make changes with tests
+4. Run `npm run lint && npx vitest run && npx playwright test`
+5. Submit PR
+
+---
+
+## Roadmap
+
+- [ ] Undo/Redo history
+- [ ] Multi-floor support
+- [ ] Export to JSON/CSV
+- [ ] Import from JSON
+- [ ] 3D visualization (Three.js)
+- [ ] More scenario types (depressurization, power loss)
+- [ ] Comparison mode (side-by-side layouts)

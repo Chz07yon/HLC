@@ -1,4 +1,5 @@
 ﻿import { useLayoutStore } from '../store/useLayoutStore';
+import { useDemoTour } from '../hooks/useDemoTour';
 import { SHAPES, ZONE_TYPES, CREW_SIZE_RANGE, GRID_DIMENSION_RANGE, MISSION_DAYS_RANGE, MISSION_PRESETS, MISSION_PRESETS_DEFINED, type MissionPreset } from '../types';
 import { ZONE_COLORS, ZONE_ICONS } from '../constants';
 
@@ -12,6 +13,8 @@ export function Sidebar() {
     newLayout,
     loadPreset,
   } = useLayoutStore();
+
+  const { startDemo } = useDemoTour();
 
   const handleShapeChange = (shape: typeof settings.shape) => {
     setSettings({ shape });
@@ -256,6 +259,13 @@ export function Sidebar() {
               className="w-full p-3 bg-space-orange/20 border border-space-orange rounded text-space-orange hover:bg-space-orange/30 transition-colors font-medium"
             >
               Reset Grid
+            </button>
+            <button
+              type="button"
+              onClick={startDemo}
+              className="w-full p-3 bg-space-cyan/20 border border-space-cyan rounded text-space-cyan hover:bg-space-cyan/30 transition-colors font-medium"
+            >
+              Start Demo Tour
             </button>
           </div>
         </section>

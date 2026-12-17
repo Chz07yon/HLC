@@ -3,7 +3,7 @@ import { GridCell } from './GridCell';
 import { GRID_SIZE, CELL_SIZE, CEILING_HEIGHT } from '../constants';
 import type { ZoneType } from '../types';
 import { calculateStats } from '../utils/gridUtils';
-import { useCallback, useRef, useMemo } from 'react';
+import { useCallback, useRef, useMemo, useEffect } from 'react';
 
 export function Grid() {
   const {
@@ -17,6 +17,8 @@ export function Grid() {
 
   const gridRef = useRef<HTMLDivElement>(null);
   const boundsRef = useRef<{ minX: number; maxX: number; minY: number; maxY: number } | null>(null);
+  const debounceTimeoutRef = useRef<number | null>(null);
+  const pendingCellRef = useRef<{ x: number; y: number } | null>(null);
 
   // Compute bounds and dimensions
   const bounds = useMemo(() => {
@@ -63,6 +65,33 @@ export function Grid() {
       return { x, y };
     }, [hasContent, bounds.minX, bounds.minY, currentLayout]);
 
+  // Debounced continue painting - batches rapid pointer moves
+  const debouncedContinuePainting = useCallback(
+    (cell: { x: number; y: number }) => {
+      pendingCellRef.current = cell;
+      
+      if (debounceTimeoutRef.current !== null) {
+        clearTimeout(debounceTimeoutRef.current);
+      }
+      
+      debounceTimeoutRef.current = window.setTimeout(() => {
+        if (pendingCellRef.current) {
+          continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
+          pendingCellRef.current = null;
+        }
+        debounceTimeoutRef.current = null;
+      }, 16); // ~60fps
+    }, [continuePainting]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceTimeoutRef.current !== null) {
+        clearTimeout(debounceTimeoutRef.current);
+      }
+    };
+  }, []);
+
   if (!currentLayout) {
     return (
       <div className="flex-1 flex items-center justify-center bg-space-bg">
@@ -96,17 +125,37 @@ export function Grid() {
 
     if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
 
-    continuePainting(cell.x, cell.y);
+    debouncedContinuePainting(cell);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isPainting) return;
+    // Flush any pending paint
+    if (pendingCellRef.current) {
+      continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
+      pendingCellRef.current = null;
+    }
+    if (debounceTimeoutRef.current !== null) {
+      clearTimeout(debounceTimeoutRef.current);
+      debounceTimeoutRef.current = null;
+    }
     stopPainting();
     (e.target as HTMLElement).releasePointerCapture(e.pointerId);
   };
 
   const handlePointerLeave = () => {
-    if (isPainting) stopPainting();
+    if (isPainting) {
+      // Flush any pending paint before stopping
+      if (pendingCellRef.current) {
+        continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
+        pendingCellRef.current = null;
+      }
+      if (debounceTimeoutRef.current !== null) {
+        clearTimeout(debounceTimeoutRef.current);
+        debounceTimeoutRef.current = null;
+      }
+      stopPainting();
+    }
   };
 
   const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {

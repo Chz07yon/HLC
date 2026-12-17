@@ -10,7 +10,7 @@ interface GridCellProps {
 }
 
 export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
-  const { selectedZone } = useLayoutStore();
+  const selectedZone = useLayoutStore((state) => state.selectedZone);
   const isVoid = zone === 'void';
 
   let backgroundColor: string;
