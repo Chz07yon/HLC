@@ -244,11 +244,45 @@ export const DEFAULT_RULES_CONFIG_OVERRIDE: RulesConfigOverride = {
   },
 };
 
-export const LAYOUT_VERSION = 1;
+export const LAYOUT_VERSION = 2;
 
 export interface SavedLayout extends Layout {
   savedAt: string;
   version: number;
+}
+
+/**
+ * Migrates a layout from an older version to the current version.
+ * Handles:
+ * - v0/v1: Adds default rulesConfig if missing
+ * - v1: Ensures version is current
+ */
+export function migrateLayout(layout: Layout | SavedLayout): SavedLayout {
+  const base: SavedLayout = {
+    ...layout,
+    savedAt: 'savedAt' in layout ? layout.savedAt : new Date().toISOString(),
+    version: 'version' in layout ? layout.version : 0,
+    settings: {
+      ...layout.settings,
+      rulesConfig: layout.settings.rulesConfig ?? DEFAULT_RULES_CONFIG_OVERRIDE,
+    },
+  };
+
+  // v0/v1 migration: ensure rulesConfig exists with defaults
+  base.settings.rulesConfig ??= DEFAULT_RULES_CONFIG_OVERRIDE;
+
+  // Ensure all nested rulesConfig objects have defaults
+  base.settings.rulesConfig = {
+    volume: base.settings.rulesConfig.volume ?? DEFAULT_RULES_CONFIG_OVERRIDE.volume,
+    egress: base.settings.rulesConfig.egress ?? DEFAULT_RULES_CONFIG_OVERRIDE.egress,
+    noise: base.settings.rulesConfig.noise ?? DEFAULT_RULES_CONFIG_OVERRIDE.noise,
+    requirements: base.settings.rulesConfig.requirements ?? DEFAULT_RULES_CONFIG_OVERRIDE.requirements,
+  };
+
+  // Update version to current
+  base.version = LAYOUT_VERSION;
+
+  return base;
 }
 
 // ============================================================================

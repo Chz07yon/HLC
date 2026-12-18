@@ -1,4 +1,4 @@
-import { Layout, SavedLayout, LAYOUT_VERSION } from '../types';
+import { Layout, SavedLayout, LAYOUT_VERSION, migrateLayout } from '../types';
 
 const STORAGE_KEY = 'habitat-saved-layouts';
 const MAX_LAYOUTS = 50;
@@ -9,7 +9,10 @@ function readSavedLayouts(): SavedLayout[] {
     if (!data) return [];
     const parsed = JSON.parse(data) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidSavedLayout);
+    // Migrate each layout to current version
+    return parsed
+      .filter(isValidSavedLayout)
+      .map(migrateLayout);
   } catch {
     return [];
   }
@@ -140,7 +143,11 @@ export function importLayout(json: string): SavedLayout | null {
     const hasLayout = typeof data.layout === 'object' && data.layout !== null;
     const hasVersion = typeof data.version === 'number';
     if (hasLayout && hasVersion) {
-      // Wrapped export format
+      // Wrapped export format - validate version
+      const exportVersion = data.version as number;
+      if (exportVersion !== LAYOUT_VERSION) {
+        throw new Error(`Unsupported layout version: ${exportVersion}. Current version is ${LAYOUT_VERSION}.`);
+      }
       layout = data.layout as Layout;
     } else if (
       typeof data.id === 'string' &&
@@ -163,11 +170,14 @@ export function importLayout(json: string): SavedLayout | null {
       throw new Error('Invalid grid structure');
     }
 
+    // Migrate to current version (handles rulesConfig defaults)
+    const migrated = migrateLayout(layout);
+
     // Create new saved layout with new ID and timestamps
     const imported: SavedLayout = {
-      ...layout,
+      ...migrated,
       id: generateId(),
-      name: `${layout.name} (Imported)`,
+      name: `${migrated.name} (Imported)`,
       createdAt: new Date().toISOString(),
       savedAt: new Date().toISOString(),
       version: LAYOUT_VERSION,

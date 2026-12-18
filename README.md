@@ -8,7 +8,7 @@ A browser-based habitat layout design and analysis tool for space missions. Desi
 - **Interactive Grid Editor** - Paint zones on a responsive grid with mouse/touch
 - **Zone Palette** - 11 zone types: Sleep, Hygiene, Food, Exercise, Work, Medical, Storage, ECLSS, Exit, Void
 - **Mission Profiles** - Short (<30 days), Medium (30-180 days), Long (>180 days) with profile-based rules
-- **Habitat Shapes** - Rectangle, L-Shape, Circle with configurable dimensions
+- **Habitat Shapes** - Rectangle, L-Shape, Circle, Two-Module with configurable dimensions
 
 ### Analysis & Validation
 - **Automated Rule Engine** - 4 categories: Volume, Noise, Egress, Requirements
@@ -26,7 +26,9 @@ A browser-based habitat layout design and analysis tool for space missions. Desi
 - **Rule Sources Modal** - View all rules with NASA/ESA/ISRO references
 - **Mission Presets** - 4 inspired-by-real-missions starting points
 - **Demo Tour** - 8-step guided walkthrough
-- **Local Persistence** - Layouts saved to localStorage
+- **Local Persistence** - Layouts saved to localStorage with version migration
+- **Layout Management** - Save, rename, duplicate, delete, export/import layouts
+- **Undo/Redo** - Full history support for layout editing
 
 ---
 
@@ -61,10 +63,10 @@ npx playwright test
 
 | Preset | Crew | Duration | Shape | Inspiration |
 |--------|------|----------|-------|-------------|
-| **HOPE Analog** | 4 | 45 days | Rectangle | NASA HERA / ISRO Analog missions |
-| **ISS Heritage** | 6 | 180 days | L-Shape | ISS module layout heritage |
-| **Mars Transit** | 4 | 500 days | Rectangle | Deep space transit habitat concepts |
-| **Lunar Gateway** | 4 | 30 days | Circle | NASA Lunar Gateway Hab module |
+| **HOPE Analog** | 2 | 10 days | Two-Module | NASA HOPE transit habitat analog |
+| **Gaganyaan LEO** | 3 | 7 days | Circle | ISRO Gaganyaan orbital mission |
+| **Station-Class (BAS)** | 6 | 180 days | Rectangle | ISS-style station module |
+| **Lunar Surface 2040** | 4 | 500 days | L-Shape | NASA Artemis Base Camp concept |
 
 > **Note**: These presets are *inspired by* real mission concepts and architectures. They are **not official designs** from NASA, ESA, ISRO, or any space agency.
 
@@ -111,7 +113,7 @@ src/
 ├── types.ts              # TypeScript types
 ├── constants.ts          # Zone colors, labels, icons, grid constants
 ├── store/
-│   └── useLayoutStore.ts # Zustand store with persistence
+│   └── useLayoutStore.ts # Zustand store with persistence, history, saved layouts
 ├── hooks/
 │   ├── useDemoTour.ts    # Demo tour state machine
 │   └── useMemoizedAnalyze.ts # Memoized analyze with cache key
@@ -127,7 +129,9 @@ src/
 │   └── RuleSourcesModal.tsx  # Rule references
 └── utils/
     ├── gridUtils.ts      # Grid generation, stats, merging
-    └── history.ts        # Undo/redo (planned)
+    ├── history.ts        # Undo/redo history
+    ├── storage.ts        # Layout persistence with migration
+    └── storage.test.ts   # Storage unit tests
 ```
 
 ---
@@ -176,7 +180,7 @@ Key references include:
 ```bash
 # Unit tests (Vitest)
 npx vitest run
-# 85 tests: 39 scoring + 46 rules
+# 107 tests: 39 scoring + 46 rules + 22 storage
 
 # E2E smoke tests (Playwright)
 npx playwright test
@@ -224,7 +228,6 @@ MIT License - See LICENSE file for details.
 
 ## Roadmap
 
-- [ ] Undo/Redo history
 - [ ] Multi-floor support
 - [ ] Export to JSON/CSV
 - [ ] Import from JSON
