@@ -30,7 +30,7 @@ describe('useShareLink', () => {
     it('produces different hashes for different layouts', () => {
       const layout1 = makeLayout();
       const layout2 = makeLayout({
-        grid: Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => 'sleep')) as Layout['grid'],
+        grid: Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => 'sleep')),
       });
       expect(encodeLayoutToHash(layout1)).not.toBe(encodeLayoutToHash(layout2));
     });

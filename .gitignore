@@ -38,3 +38,7 @@ coverage
 
 # Vite
 .vite
+
+# Test outputs
+playwright-report/
+test-results/

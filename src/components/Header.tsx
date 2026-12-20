@@ -3,7 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { encodeLayoutToHash } from '../hooks/useShareLink';
 import { Toast } from './Toast';
 
-export function Header() {
+interface HeaderProps {
+  onExportReport: () => void;
+}
+
+export function Header({ onExportReport }: HeaderProps) {
   const {
     currentLayout,
   } = useLayoutStore();
@@ -104,6 +108,15 @@ export function Header() {
         >
           New Layout
         </button>
+
+        {currentLayout && (
+          <button
+            onClick={onExportReport}
+            className="px-4 py-2 bg-space-cyan/20 border border-space-cyan rounded text-space-cyan hover:bg-space-cyan/30 transition-colors text-sm font-medium"
+          >
+            Export Report
+          </button>
+        )}
       </div>
 
       {toastMessage && <Toast message={toastMessage} />}

@@ -4,17 +4,20 @@ import { ResultsPanel } from './components/ResultsPanel';
 import { Header } from './components/Header';
 import { DemoTour } from './components/DemoTour';
 import { Toast } from './components/Toast';
+import { ReportExport } from './components/ReportExport';
 import { useLayoutStore } from './store/useLayoutStore';
 import { decodeHashToLayout } from './hooks/useShareLink';
 import { useEffect, useState } from 'react';
 
 export default function App() {
   const {
+    currentLayout,
     loadLayout,
     setSettings,
   } = useLayoutStore();
   const [hashProcessed, setHashProcessed] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showReport, setShowReport] = useState(false);
 
   // On mount, check for a layout hash and load it if valid
   useEffect(() => {
@@ -36,7 +39,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-space-bg flex flex-col">
-      <Header />
+      <Header onExportReport={() => setShowReport(true)} />
       <div className="flex-1 flex flex-row overflow-hidden">
         <Sidebar />
         <Grid />
@@ -44,6 +47,9 @@ export default function App() {
       </div>
       <DemoTour />
       {toastMessage && <Toast message={toastMessage} />}
+      {showReport && currentLayout && (
+        <ReportExport onClose={() => setShowReport(false)} />
+      )}
     </div>
   );
 }
