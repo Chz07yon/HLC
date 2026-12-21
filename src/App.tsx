@@ -14,10 +14,16 @@ export default function App() {
     currentLayout,
     loadLayout,
     setSettings,
+    theme,
   } = useLayoutStore();
   const [hashProcessed, setHashProcessed] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showReport, setShowReport] = useState(false);
+
+  // Apply theme attribute to document element
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
 
   // On mount, check for a layout hash and load it if valid
   useEffect(() => {

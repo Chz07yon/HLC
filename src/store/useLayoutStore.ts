@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { Settings, ZoneType, Layout, SavedLayout, DEFAULT_SETTINGS, CREW_SIZE_RANGE, GRID_DIMENSION_RANGE, MISSION_DAYS_RANGE, RulesConfigOverride, ZONE_TYPES } from '@/types';
+import { Settings, ZoneType, Layout, SavedLayout, DEFAULT_SETTINGS, CREW_SIZE_RANGE, GRID_DIMENSION_RANGE, MISSION_DAYS_RANGE, RulesConfigOverride, ZONE_TYPES, Theme } from '@/types';
 import { generateGridFromSettings, mergeZones } from '@/utils/gridUtils';
 import { getSavedLayouts, saveLayout as saveLayoutUtil, deleteLayout, renameLayout, duplicateLayout, importLayout, exportLayout } from '@/utils/storage';
 import { createInitialHistory, pushHistory, undo, redo, canUndo, canRedo, HistoryState } from '@/utils/history';
@@ -38,6 +38,11 @@ interface LayoutState {
   rulesEditorOpen: boolean;
   openRulesEditor: () => void;
   closeRulesEditor: () => void;
+
+  // Theme
+  theme: Theme;
+  toggleTheme: () => void;
+  setTheme: (theme: Theme) => void;
 
   // Actions
   setSettings: (settings: Partial<Settings>) => void;
@@ -93,6 +98,12 @@ export const useLayoutStore = create<LayoutState>()(
       compareLayoutA: null,
       compareLayoutB: null,
       rulesEditorOpen: false,
+      theme: 'dark',
+
+      toggleTheme: () => {
+        set((state) => ({ theme: state.theme === 'light' ? 'dark' : 'light' }));
+      },
+      setTheme: (theme) => set({ theme }),
 
       refreshSavedLayouts: () => {
         set({ savedLayouts: getSavedLayouts() });
@@ -439,6 +450,7 @@ export const useLayoutStore = create<LayoutState>()(
       partialize: (state) => ({
         currentLayout: state.currentLayout,
         settings: state.settings,
+        theme: state.theme,
       }),
     }
   )

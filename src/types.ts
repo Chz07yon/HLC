@@ -21,6 +21,8 @@ export type ToolType = 'brush' | 'rectangle' | 'flood' | 'line' | 'eraser' | 'se
 
 export type TabType = 'score' | 'issues' | 'scenarios' | 'rules';
 
+export type Theme = 'light' | 'dark';
+
 export interface Settings {
   crewSize: number;
   missionDays: number;
