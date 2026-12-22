@@ -1,10 +1,12 @@
 ﻿import { useLayoutStore } from '../store/useLayoutStore';
 import { useDemoTour } from '../hooks/useDemoTour';
-import { SHAPES, ZONE_TYPES, CREW_SIZE_RANGE, GRID_DIMENSION_RANGE, MISSION_DAYS_RANGE, MISSION_PRESETS, MISSION_PRESETS_DEFINED, type MissionPreset } from '../types';
+import { SHAPES, ZONE_TYPES, CREW_SIZE_RANGE, GRID_DIMENSION_RANGE, MISSION_DAYS_RANGE, MISSION_PRESETS, MISSION_PRESETS_DEFINED, type MissionPreset, type SavedLayout } from '../types';
 import { ZONE_COLORS, ZONE_ICONS } from '../constants';
+import { useRef } from 'react';
 
 export function Sidebar() {
   const {
+    currentLayout,
     settings,
     setSettings,
     selectedZone,
@@ -12,9 +14,18 @@ export function Sidebar() {
     resetGrid,
     newLayout,
     loadPreset,
+    savedLayouts,
+    saveCurrentLayout,
+    deleteSavedLayout,
+    renameSavedLayout,
+    duplicateSavedLayout,
+    exportCurrentLayout,
+    importLayoutFromJson,
   } = useLayoutStore();
 
   const { startDemo } = useDemoTour();
+
+  const importInput = useRef<HTMLInputElement>(null);
 
   const handleShapeChange = (shape: typeof settings.shape) => {
     setSettings({ shape });
@@ -38,6 +49,53 @@ export function Sidebar() {
 
   const handleMissionPresetLoad = (preset: MissionPreset) => {
     loadPreset(preset.exampleLayout);
+  };
+
+  const handleSaveLayout = () => {
+    const name = window.prompt('Save layout as:', currentLayout?.name ?? 'Untitled Layout');
+    if (name) {
+      saveCurrentLayout(name);
+    }
+  };
+
+  const handleRenameLayout = (layout: SavedLayout) => {
+    const name = window.prompt('Rename layout to:', layout.name);
+    if (name && name !== layout.name) {
+      renameSavedLayout(layout.id, name);
+    }
+  };
+
+  const handleDuplicateLayout = (id: string) => {
+    duplicateSavedLayout(id);
+  };
+
+  const handleDeleteLayout = (id: string) => {
+    if (window.confirm('Delete this layout?')) {
+      deleteSavedLayout(id);
+    }
+  };
+
+  const handleImportLayout = () => {
+    importInput.current?.click();
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev: ProgressEvent<FileReader>) => {
+      const content = ev.target?.result;
+      if (typeof content === 'string') {
+        const imported = importLayoutFromJson(content);
+        if (imported) {
+          alert(`Imported "${imported.name}"`);
+        } else {
+          alert('Failed to import layout. Invalid file.');
+        }
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   return (
@@ -243,6 +301,69 @@ export function Sidebar() {
 
         <section>
           <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
+            Saved Layouts
+          </h3>
+          {savedLayouts.length === 0 ? (
+            <p className="text-xs text-gray-500 text-center py-4">
+              No saved layouts
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {savedLayouts.map((layout) => (
+                <div
+                  key={layout.id}
+                  className="flex items-center justify-between p-2 bg-space-bg border border-space-border rounded"
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1 text-sm font-medium text-space-orange truncate">
+                      {layout.name}
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] text-gray-500">
+                      <span className="font-mono">{layout.settings.crewSize} crew</span>
+                      <span>•</span>
+                      <span>{layout.settings.missionDays}d</span>
+                      <span>•</span>
+                      <span className="capitalize">{layout.settings.shape}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => loadPreset(layout)}
+                      className="p-1 text-gray-400 hover:text-space-accent hover:bg-space-bg/50 rounded transition-colors"
+                      title="Load layout"
+                    >
+                      📂
+                    </button>
+                    <button
+                      onClick={() => handleRenameLayout(layout)}
+                      className="p-1 text-gray-400 hover:text-white hover:bg-space-bg/50 rounded transition-colors"
+                      title="Rename"
+                    >
+                      ✏️
+                    </button>
+                    <button
+                      onClick={() => handleDuplicateLayout(layout.id)}
+                      className="p-1 text-gray-400 hover:text-white hover:bg-space-bg/50 rounded transition-colors"
+                      title="Duplicate"
+                    >
+                      📋
+                    </button>
+                    <button
+                      onClick={() => handleDeleteLayout(layout.id)}
+                      className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-500/10 rounded transition-colors"
+                      title="Delete"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
             Actions
           </h3>
           <div className="space-y-2">
@@ -260,6 +381,34 @@ export function Sidebar() {
             >
               Reset Grid
             </button>
+            <button
+              type="button"
+              onClick={handleSaveLayout}
+              className="w-full p-3 bg-space-orange/20 border border-space-orange rounded text-space-orange hover:bg-space-orange/30 transition-colors font-medium"
+            >
+              Save Layout
+            </button>
+            <button
+              type="button"
+              onClick={exportCurrentLayout}
+              className="w-full p-3 bg-space-cyan/20 border border-space-cyan rounded text-space-cyan hover:bg-space-cyan/30 transition-colors font-medium"
+            >
+              Export Layout
+            </button>
+            <button
+              type="button"
+              onClick={handleImportLayout}
+              className="w-full p-3 bg-space-purple/20 border border-space-purple rounded text-space-purple hover:bg-space-purple/30 transition-colors font-medium"
+            >
+              Import Layout
+            </button>
+            <input
+              ref={importInput}
+              type="file"
+              accept=".json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
             <button
               type="button"
               onClick={startDemo}
