@@ -11,6 +11,7 @@ interface GridCellProps {
 
 export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
   const selectedZone = useLayoutStore((state) => state.selectedZone);
+  const highlightedCells = useLayoutStore((state) => state.highlightedCells);
   const isVoid = zone === 'void';
 
   let backgroundColor: string;
@@ -32,6 +33,7 @@ export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
   }
 
   const isSelected = selectedZone && zone === selectedZone;
+  const isHighlighted = highlightedCells.has(`${y},${x}`);
 
   return (
     <div
@@ -39,7 +41,9 @@ export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
         isVoid
           ? 'cursor-not-allowed opacity-50'
           : 'cursor-crosshair'
-      } ${isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-space-bg' : ''}`}
+      } ${isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-space-bg' : ''}${
+        isHighlighted ? 'ring-2 ring-yellow-500 ring-offset-2 ring-offset-space-bg' : ''
+      }`}
       style={{
         backgroundColor: zone ? backgroundColor : backgroundColor + '40',
         borderColor: zone ? 'transparent' : '#333344',

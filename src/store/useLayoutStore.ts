@@ -44,6 +44,11 @@ interface LayoutState {
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
 
+  // Highlighted cells (for suggestion hover)
+  highlightedCells: Set<string>;
+  highlightCells: (cells: { x: number; y: number }[]) => void;
+  clearHighlight: () => void;
+
   // Actions
   setSettings: (settings: Partial<Settings>) => void;
   updateRulesConfig: (config: Partial<RulesConfigOverride>) => void;
@@ -104,6 +109,14 @@ export const useLayoutStore = create<LayoutState>()(
         set((state) => ({ theme: state.theme === 'light' ? 'dark' : 'light' }));
       },
       setTheme: (theme) => set({ theme }),
+
+      highlightedCells: new Set<string>(),
+      highlightCells: (cells) => {
+        set({
+          highlightedCells: new Set(cells.map((c) => `${c.y},${c.x}`)),
+        });
+      },
+      clearHighlight: () => set({ highlightedCells: new Set() }),
 
       refreshSavedLayouts: () => {
         set({ savedLayouts: getSavedLayouts() });

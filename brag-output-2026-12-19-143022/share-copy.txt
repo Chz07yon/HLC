@@ -1,0 +1,5 @@
+Built a habitat layout tool that gives your Mars base a credit score and lets you simulate it burning down. 🚀🔥
+
+habitat-layout-creator.vercel.app
+
+#HabitatLayoutCreator #SpaceArchitecture #MarsMission #SpaceDesign #CreditScore #FireScenario

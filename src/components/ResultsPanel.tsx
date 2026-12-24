@@ -3,6 +3,7 @@ import { CEILING_HEIGHT, ZONE_LABELS, ZONE_COLORS } from '../constants';
 import { calculateStats } from '../utils/gridUtils';
 import { getNetHabitableCells } from '../rules';
 import { computeScore, generateSuggestions, getScoreColor, getSeverityColor, getResilienceColor } from '../score';
+import { suggestImprovements, type Suggestion } from '../suggestions';
 import { runExitBlockedScenario, runFireScenario, type ScenarioResult } from '../scenarios';
 import { RulesEditorDrawer } from './RulesEditorDrawer';
 import { RuleSourcesModalContent } from './RuleSourcesModal';
@@ -11,7 +12,15 @@ import { useState, useMemo, useEffect } from 'react';
 import { useMemoizedAnalyze } from '../hooks/useMemoizedAnalyze';
 
 export function ResultsPanel() {
-  const { currentLayout, rulesEditorOpen, openRulesEditor } = useLayoutStore();
+  const {
+    currentLayout,
+    rulesEditorOpen,
+    openRulesEditor,
+    highlightCells,
+    clearHighlight,
+    loadLayout,
+    doUndo,
+  } = useLayoutStore();
   const [activeScenario, setActiveScenario] = useState<'exit-blocked' | 'fire' | null>(null);
   const [exitBlockedIndex, setExitBlockedIndex] = useState<number>(0);
   const [fireZone, setFireZone] = useState<ZoneType>('storage');
@@ -21,6 +30,8 @@ export function ResultsPanel() {
     fire: null,
   });
   const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
+  const [hoveredSuggestionId, setHoveredSuggestionId] = useState<string | null>(null);
+  const [appliedSuggestionId, setAppliedSuggestionId] = useState<string | null>(null);
 
   // Compute exit cells for scenario UI
   const exitCells = useMemo(() => {
@@ -33,6 +44,10 @@ export function ResultsPanel() {
   const issues = useMemoizedAnalyze(currentLayout);
   
   const scoreResult = useMemo(() => computeScore(issues), [issues]);
+  const improvementSuggestions = useMemo(() => {
+    if (!currentLayout) return [];
+    return suggestImprovements(currentLayout);
+  }, [currentLayout]);
   const suggestions = useMemo(() => {
     if (!currentLayout) return [];
     return generateSuggestions(issues, currentLayout);
@@ -64,6 +79,25 @@ export function ResultsPanel() {
     const scenarioIssues = activeScenario === 'exit-blocked' ? exitBlockedResult?.issues ?? [] : fireResult?.issues ?? [];
     return [...issues, ...scenarioIssues];
   }, [issues, activeScenario, exitBlockedResult, fireResult]);
+
+  const applySuggestion = (suggestion: Suggestion) => {
+    if (!currentLayout) return;
+    const { grid: currentGrid } = currentLayout;
+    const newGrid = currentGrid.map((row) => [...row]);
+    for (const edit of suggestion.edits) {
+      if (
+        edit.y >= 0 &&
+        edit.y < newGrid.length &&
+        edit.x >= 0 &&
+        edit.x < newGrid[edit.y].length
+      ) {
+        newGrid[edit.y][edit.x] = edit.zone;
+      }
+    }
+    const newLayout = { ...currentLayout, id: crypto.randomUUID(), grid: newGrid };
+    loadLayout(newLayout);
+    setAppliedSuggestionId(suggestion.id);
+  };
 
   if (!currentLayout) {
     return (
@@ -293,29 +327,44 @@ export function ResultsPanel() {
             </div>
           </section>
 
-          {/* Suggestions */}
-          {suggestions.length > 0 && (
-            <section>
-              <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3">
-                Suggestions
-              </h3>
+          {/* Improve Layout */}
+          <section>
+            <h3 className="text-xs font-medium text-space-orange uppercase tracking-wider mb-3 flex items-center justify-between">
+              Improve Layout
+              <span className="text-xs text-gray-400">{improvementSuggestions.length} suggestions</span>
+            </h3>
+            {improvementSuggestions.length === 0 ? (
+              <p className="text-gray-500 text-sm text-center py-4">
+                No improvement suggestions - layout looks good!
+              </p>
+            ) : (
               <div className="space-y-2">
-                {suggestions.map((suggestion) => (
-                  <div
-                    key={suggestion.issueId}
-                    className="p-3 bg-space-bg border border-space-border rounded text-sm"
-                  >
-                    <div className="flex items-start gap-2">
-                      <span style={{ color: getSeverityColor(suggestion.priority).text }}>
-                        {getSeverityColor(suggestion.priority).icon}
-                      </span>
-                      <span className="flex-1 text-gray-300">{suggestion.text}</span>
-                    </div>
-                  </div>
+                {improvementSuggestions.map((suggestion) => (
+                  <ImprovementSuggestionCard
+                    key={suggestion.id}
+                    suggestion={suggestion}
+                    isHovered={hoveredSuggestionId === suggestion.id}
+                    onHoverEnter={() => {
+                      setHoveredSuggestionId(suggestion.id);
+                      highlightCells(suggestion.edits);
+                    }}
+                    onHoverLeave={() => {
+                      setHoveredSuggestionId(null);
+                      clearHighlight();
+                    }}
+                    onApply={() => {
+                      applySuggestion(suggestion);
+                    }}
+                    onUndo={() => {
+                      doUndo();
+                      setAppliedSuggestionId(null);
+                    }}
+                    isApplied={appliedSuggestionId === suggestion.id}
+                  />
                 ))}
               </div>
-            </section>
-          )}
+            )}
+          </section>
 
           {/* Scenarios */}
           <section>
@@ -505,6 +554,62 @@ function IssueRow({ issue, suggestions }: IssueRowProps) {
                 </div>
               )}
             </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ImprovementSuggestionCardProps {
+  suggestion: Suggestion;
+  isHovered: boolean;
+  onHoverEnter: () => void;
+  onHoverLeave: () => void;
+  onApply: () => void;
+  onUndo: () => void;
+  isApplied: boolean;
+}
+
+function ImprovementSuggestionCard({ suggestion, isHovered, onHoverEnter, onHoverLeave, onApply, onUndo, isApplied }: ImprovementSuggestionCardProps) {
+  return (
+    <div
+      className={`p-3 border rounded transition-all duration-200 ${
+        isHovered
+          ? 'bg-space-bg/50 border-space-accent/50 border-space-accent'
+          : 'bg-space-bg border-space-border'
+      }`}
+      onMouseEnter={onHoverEnter}
+      onMouseLeave={onHoverLeave}
+    >
+      <div className="flex items-start gap-2 mb-2">
+        <span className="text-space-orange">🔧</span>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1 text-sm font-medium text-space-text">
+            {suggestion.title}
+          </div>
+          <p className="text-xs text-gray-400 mt-1">{suggestion.reason}</p>
+        </div>
+        <div className="text-xs font-mono text-space-accent">
+          +{suggestion.projectedScore}
+        </div>
+      </div>
+      <div className="flex items-center justify-between mt-2">
+        <div className="flex items-center gap-2">
+          {isApplied ? (
+            <button
+              onClick={onUndo}
+              className="px-2 py-1 text-xs text-space-orange border border-space-orange rounded hover:bg-space-orange/20 transition-colors"
+            >
+              Undo
+            </button>
+          ) : (
+            <button
+              onClick={onApply}
+              className="px-2 py-1 text-xs text-space-accent border border-space-accent rounded hover:bg-space-accent/20 transition-colors"
+            >
+              Apply
+            </button>
           )}
         </div>
       </div>
