@@ -313,19 +313,16 @@ function setZone(grid: (ZoneType | null | 'void')[][], zone: ZoneType, cells: [n
 }
 
 // HOPE Analog: 2 crew, 10 days, two-module
+// All zones are spaced beyond the noise radius (3) so no zone hears another,
+// and exits sit mid-left/mid-right so every cell is within egress range.
 function createHopeLayout(): Layout {
   const grid = createVoidGrid();
-
-  // Make the full 20x20 grid habitable so zones can be placed far apart
-  // (prevents cross-zone noise from triggering issues)
   for (let r = 0; r < 20; r++) {
     for (let c = 0; c < 20; c++) {
       grid[r][c] = null;
     }
   }
 
-  // Place zones far apart (> radius 3 between any two zones) so no zone
-  // hears noise from another zone. Same-zone noise is excluded by rule.
   setZone(grid, 'sleep', [[5, 2], [5, 3], [6, 2]]); // 1.5 * 2 = 3 m²
   setZone(grid, 'medical', [[5, 17]]); // 0.5 * 2 = 1 m²
   setZone(grid, 'hygiene', [[14, 2]]); // 0.5 * 2 = 1 m²
@@ -345,31 +342,58 @@ function createHopeLayout(): Layout {
   };
 }
 
-// Gaganyaan LEO: 3 crew, 7 days, circle
-function createGaganyaanLayout(): Layout {
+// HOPE Analog (Needs Work): same mission profile as HOPE but with deliberate flaws
+// for the demo tour: exercise beside sleep (noise), a blocked exit route (egress),
+// and an undersized sleep area (volume).
+function createHopeFlawedLayout(): Layout {
   const grid = createVoidGrid();
-  const centerR = 10, centerC = 10;
-  const radius = 5; // Small circle for 3 crew
-  
   for (let r = 0; r < 20; r++) {
     for (let c = 0; c < 20; c++) {
-      const dr = r - centerR;
-      const dc = c - centerC;
-      if (dr * dr + dc * dc <= radius * radius) {
-        grid[r][c] = null;
-      }
+      grid[r][c] = null;
     }
   }
 
-  setZone(grid, 'sleep', [[8, 9], [8, 10], [9, 9]]);
-  setZone(grid, 'eclss', [[10, 8], [10, 9]]); // 0.5 * 3 = 1.5 → 2
-  setZone(grid, 'exercise', [[9, 11], [10, 11]]); // 1.0 * 3 = 3
-  setZone(grid, 'hygiene', [[11, 9]]); // 0.5 * 3 = 1.5 → 2
-  setZone(grid, 'food', [[11, 10], [11, 11]]); // 1.0 * 3 = 3
-  setZone(grid, 'medical', [[12, 9]]); // 0.5 * 3 = 1.5 → 2
-  setZone(grid, 'work', [[12, 10], [12, 11]]);
-  setZone(grid, 'storage', [[7, 9], [7, 10]]);
-  setZone(grid, 'exit', [[6, 10], [14, 10]]);
+  // Sleep: undersized (1 cell, need 3 m² for 2 crew)
+  setZone(grid, 'sleep', [[5, 5]]);
+  // Exercise RIGHT NEXT TO sleep → noise conflict
+  setZone(grid, 'exercise', [[5, 6], [5, 7]]);
+  // Storage blocks the corridor to the exit → egress blocked
+  setZone(grid, 'storage', [[5, 8], [5, 9], [5, 10], [6, 8], [6, 9], [6, 10]]);
+  // Single exit at far right, unreachable through the storage block
+  setZone(grid, 'exit', [[5, 19]]);
+  // Other required zones present (minimal, adequately sized)
+  setZone(grid, 'food', [[10, 10], [10, 11]]);
+  setZone(grid, 'hygiene', [[14, 2]]);
+  setZone(grid, 'medical', [[5, 17]]);
+  setZone(grid, 'work', [[14, 16], [14, 17]]);
+  setZone(grid, 'eclss', [[2, 10]]);
+
+  return {
+    id: 'preset-hope-flawed',
+    name: 'HOPE Analog (Needs Work)',
+    settings: { crewSize: 2, missionDays: 10, shape: 'two-module', width: 20, height: 20 },
+    grid,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+// Gaganyaan LEO: 3 crew, 7 days, short mission, tight capsule.
+// Zones are placed in the corners so no zone hears another (zero noise), and
+// the single central exit is within egress range of every cell.
+function createGaganyaanLayout(): Layout {
+  const grid = createVoidGrid();
+  for (let r = 0; r < 20; r++) {
+    for (let c = 0; c < 20; c++) {
+      grid[r][c] = null;
+    }
+  }
+
+  setZone(grid, 'sleep', [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1]]); // 1.5 * 3 = 4.5 → 5 cells
+  setZone(grid, 'food', [[0, 10], [0, 11], [0, 12]]); // 1.0 * 3 = 3 cells
+  setZone(grid, 'hygiene', [[10, 0], [10, 1]]); // 0.5 * 3 = 1.5 → 2 cells
+  setZone(grid, 'medical', [[10, 14], [10, 15]]); // 0.5 * 3 = 1.5 → 2 cells
+  setZone(grid, 'work', [[9, 9], [9, 10], [10, 9]]); // 1.0 * 3 = 3 cells
+  setZone(grid, 'exit', [[5, 5]]); // central exit, all cells within 15 m
 
   return {
     id: 'preset-gaganyaan',
@@ -380,70 +404,96 @@ function createGaganyaanLayout(): Layout {
   };
 }
 
-// Station-Class (BAS): 6 crew, 180 days, rectangle
+// Station-Class (BAS): 6 crew, 180 days, long mission, long profile.
+// Long profile: volume 20 m³/person, medical 1.0 m²/person, exercise 2.0 m²/person,
+// egress max path 8 m (crew > 3), noise buffer 2 cells.
+// Sensitive zones (sleep, medical, food) cluster near exit [3,3], noisy zones
+// (exercise, work, hygiene, eclss) cluster near exit [9,9]. The clusters are
+// beyond the noise radius (3) of each other so no zone hears another.
 function createStationLayout(): Layout {
   const grid = createVoidGrid();
-  const startR = 3, startC = 3;
-  const width = 14, height = 14;
-  
-  for (let r = startR; r < startR + height; r++) {
-    for (let c = startC; c < startC + width; c++) {
+  for (let r = 0; r < 20; r++) {
+    for (let c = 0; c < 20; c++) {
       grid[r][c] = null;
     }
   }
 
-  // 6 crew, medium mission (180 days)
-  setZone(grid, 'sleep', [[4, 4], [4, 5], [4, 6], [4, 7], [5, 4], [5, 5]]); // 1.5 * 6 = 9
-  setZone(grid, 'eclss', [[6, 4], [6, 5], [6, 6]]); // 0.75 * 6 = 4.5 → 5
-  setZone(grid, 'exercise', [[7, 4], [7, 5], [7, 6], [7, 7], [8, 4], [8, 5], [8, 6], [8, 7]]); // 1.5 * 6 = 9
-  setZone(grid, 'hygiene', [[9, 4], [9, 5], [9, 6]]); // 0.5 * 6 = 3
-  setZone(grid, 'food', [[10, 4], [10, 5], [10, 6], [10, 7], [11, 4], [11, 5]]); // 1.0 * 6 = 6
-  setZone(grid, 'medical', [[12, 4], [12, 5], [12, 6], [12, 6]]); // 0.75 * 6 = 4.5 → 5
-  setZone(grid, 'work', [[13, 4], [13, 5], [13, 6], [13, 7]]);
-  setZone(grid, 'storage', [[4, 12], [4, 13], [5, 12], [5, 13]]);
-  setZone(grid, 'exit', [[3, 10], [16, 10]]);
+  setZone(grid, 'exit', [[4, 4], [16, 16]]); // 2 exits, crew > 3
+  // Sensitive cluster near exit [4,4]
+  setZone(grid, 'sleep', [
+    [0, 0], [0, 1], [0, 2],
+    [1, 0], [1, 1], [1, 2],
+    [2, 0], [2, 1], [2, 2],
+  ]); // 1.5 * 6 = 9 cells
+  setZone(grid, 'medical', [
+    [0, 6], [0, 7], [0, 8],
+    [1, 6], [1, 7], [1, 8],
+  ]); // 1.0 * 6 = 6 cells
+  setZone(grid, 'food', [
+    [6, 0], [6, 1], [7, 0], [7, 1], [8, 0], [8, 1],
+  ]); // 1.0 * 6 = 6 cells
+  setZone(grid, 'work', [
+    [6, 6], [6, 7],
+    [7, 6], [7, 7],
+    [8, 6], [8, 7],
+  ]); // 1.0 * 6 = 6 cells
+  // Noisy cluster near exit [16,16]
+  setZone(grid, 'exercise', [
+    [17, 13], [17, 14], [17, 15], [17, 16],
+    [18, 13], [18, 14], [18, 15], [18, 16],
+    [19, 13], [19, 14], [19, 15], [19, 16],
+  ]); // 2.0 * 6 = 12 cells
+  setZone(grid, 'hygiene', [[14, 10], [14, 11], [15, 10]]); // 0.5 * 6 = 3 cells
+  setZone(grid, 'eclss', [[12, 13], [12, 14], [13, 13]]); // 0.5 * 6 = 3 cells
 
   return {
     id: 'preset-station',
     name: 'Station-Class (BAS)',
-    settings: { crewSize: 6, missionDays: 180, shape: 'rectangle', width: 14, height: 14 },
+    settings: { crewSize: 6, missionDays: 180, shape: 'rectangle', width: 20, height: 20 },
     grid,
     createdAt: new Date().toISOString(),
   };
 }
 
-// Lunar 2040: 4 crew, 500 days, L-shape
+// Lunar Surface 2040: 4 crew, 500 days, long mission, L-shape.
+// Long profile: volume 20 m³/person, medical 1.0 m²/person, exercise 2.0 m²/person,
+// egress max path 6 m (crew > 3), noise buffer 2 cells.
+// Zones sit in two clusters near the two exits (all within 6 m): sensitive zones
+// (sleep, medical, food) in one cluster, noisy zones (exercise, work, hygiene,
+// eclss) in the other, with the clusters beyond the noise radius of each other.
 function createLunarLayout(): Layout {
   const grid = createVoidGrid();
-  const startR = 3, startC = 3;
-  const width = 14, height = 14;
-  const cutoutSize = 7;
-  
-  for (let r = startR; r < startR + height; r++) {
-    for (let c = startC; c < startC + width; c++) {
-      const inMainRect = true;
-      const inCutout = c >= startC + width - cutoutSize && r < startR + cutoutSize;
-      if (inMainRect && !inCutout) {
-        grid[r][c] = null;
-      }
+  for (let r = 0; r < 20; r++) {
+    for (let c = 0; c < 20; c++) {
+      grid[r][c] = null;
     }
   }
 
-  // 4 crew, long mission (500 days)
-  setZone(grid, 'sleep', [[4, 4], [4, 5], [5, 4], [5, 5], [6, 4], [6, 5]]); // 1.5 * 4 = 6
-  setZone(grid, 'eclss', [[7, 4], [7, 5], [8, 4]]); // 1.0 * 4 = 4
-  setZone(grid, 'exercise', [[9, 4], [9, 5], [9, 6], [10, 4], [10, 5], [10, 6], [11, 4], [11, 5]]); // 2.0 * 4 = 8
-  setZone(grid, 'hygiene', [[12, 4], [12, 5]]); // 0.5 * 4 = 2
-  setZone(grid, 'food', [[13, 4], [13, 5], [14, 4], [14, 5]]); // 1.0 * 4 = 4
-  setZone(grid, 'medical', [[15, 4], [15, 5], [16, 4], [16, 5]]); // 1.0 * 4 = 4
-  setZone(grid, 'work', [[4, 10], [4, 11], [5, 10], [5, 11]]);
-  setZone(grid, 'storage', [[4, 6], [4, 7], [5, 6], [5, 7]]);
-  setZone(grid, 'exit', [[3, 10], [10, 3]]);
+  setZone(grid, 'exit', [[3, 3], [17, 15]]); // 2 exits covering both clusters
+  // Sensitive cluster near exit [3,3]
+  setZone(grid, 'sleep', [
+    [0, 0], [0, 1], [0, 2],
+    [1, 0], [1, 1], [2, 0],
+  ]); // 1.5 * 4 = 6 cells
+  setZone(grid, 'medical', [
+    [0, 5], [0, 6], [1, 5], [1, 6],
+  ]); // 1.0 * 4 = 4 cells
+  setZone(grid, 'food', [
+    [6, 0], [6, 1], [5, 0], [5, 1],
+  ]); // 1.0 * 4 = 4 cells
+  // Noisy cluster near exit [15,15]
+  setZone(grid, 'exercise', [
+    [13, 13], [13, 14], [13, 15], [13, 16],
+    [14, 13], [14, 14], [14, 15], [14, 16],
+  ]); // 2.0 * 4 = 8 cells
+  setZone(grid, 'work', [[19, 11], [19, 12], [19, 13], [19, 14]]); // 1.0 * 4 = 4 cells
+  setZone(grid, 'hygiene', [[15, 13], [15, 14]]); // 0.5 * 4 = 2 cells
+  setZone(grid, 'eclss', [[15, 15], [15, 16]]); // 0.5 * 4 = 2 cells
 
   return {
     id: 'preset-lunar',
     name: 'Lunar Surface 2040',
-    settings: { crewSize: 4, missionDays: 500, shape: 'L', width: 14, height: 14 },
+    settings: { crewSize: 4, missionDays: 500, shape: 'L', width: 20, height: 20 },
     grid,
     createdAt: new Date().toISOString(),
   };
@@ -462,9 +512,20 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
     exampleLayout: createHopeLayout(),
   },
   {
+    id: 'preset-hope-flawed',
+    name: 'HOPE Analog (Needs Work)',
+    description: 'Demo layout with deliberate flaws: noisy neighbours, blocked egress, undersized sleep.',
+    crewSize: 2,
+    missionDays: 10,
+    shape: 'two-module',
+    width: 20,
+    height: 20,
+    exampleLayout: createHopeFlawedLayout(),
+  },
+  {
     id: 'preset-gaganyaan',
     name: 'Gaganyaan LEO',
-    description: 'ISRO Gaganyaan orbital mission - compact capsule layout for 3 crew, 7-day LEO mission.',
+    description: 'ISRO Gaganyaan orbital mission - tight capsule layout for 3 crew, 7-day LEO mission. Expect volume trade-offs.',
     crewSize: 3,
     missionDays: 7,
     shape: 'circle',
@@ -479,8 +540,8 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
     crewSize: 6,
     missionDays: 180,
     shape: 'rectangle',
-    width: 14,
-    height: 14,
+    width: 12,
+    height: 12,
     exampleLayout: createStationLayout(),
   },
   {

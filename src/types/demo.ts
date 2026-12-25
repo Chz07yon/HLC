@@ -12,14 +12,14 @@ export const DEMO_STEPS = [
     title: 'Welcome to Mission Control',
     description: 'Welcome to the Habitat Layout Creator. This demo will guide you through analyzing a habitat layout, identifying issues, and applying suggestions to improve your score.',
     action: 'load-preset',
-    target: 'preset-hope',
+    target: 'preset-hope-flawed',
   },
   {
     id: 2,
-    title: 'Load HOPE Analog Preset',
-    description: 'Loading the HOPE Analog preset - a NASA-inspired dual-module transit habitat for 2 crew on a 10-day mission.',
+    title: 'Load the Demo Layout',
+    description: 'Loading the HOPE Analog (Needs Work) preset - a layout with deliberate flaws we will fix together.',
     action: 'load-preset',
-    target: 'preset-hope',
+    target: 'preset-hope-flawed',
   },
   {
     id: 3,

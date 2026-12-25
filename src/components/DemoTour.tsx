@@ -149,7 +149,7 @@ export function DemoTour() {
 function getActionHint(action: string): string {
   switch (action) {
     case 'load-preset':
-      return `Click "Load Demo" in the preset dropdown or click the HOPE Analog preset card`;
+      return `Click "Load Demo" in the preset dropdown or click the HOPE Analog (Needs Work) preset card`;
     case 'show-issues':
       return 'Look at the Results panel on the right - issues will appear there';
     case 'expand-issue':
