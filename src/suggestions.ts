@@ -4,12 +4,9 @@ import {
   getExitCells,
   chebyshevDistance,
   multiSourceBFS,
-  type Layout,
-  type Issue,
-  type ZoneType,
 } from './rules';
 import { computeScore } from './score';
-import type { Issue, ZoneType } from './types';
+import type { Issue, Layout, ZoneType } from './types';
 
 export interface Suggestion {
   id: string;
@@ -20,8 +17,8 @@ export interface Suggestion {
 }
 
 export interface Edit {
-  x: number;
-  y: number;
+  r: number;
+  c: number;
   zone: ZoneType | null | 'void';
 }
 
@@ -62,10 +59,17 @@ function computeNoiseExposure(
 }
 
 function applyEdits(layout: Layout, edits: Edit[]): Layout {
-  const newGrid = layout.grid.map((row) => [...row]);
+  const newGrid = layout.grid.map(
+    (row: (ZoneType | null | 'void')[]) => [...row]
+  );
   for (const edit of edits) {
-    if (edit.y >= 0 && edit.y < newGrid.length && edit.x >= 0 && edit.x < newGrid[edit.y].length) {
-      newGrid[edit.y][edit.x] = edit.zone;
+    if (
+      edit.r >= 0 &&
+      edit.r < newGrid.length &&
+      edit.c >= 0 &&
+      edit.c < newGrid[edit.r].length
+    ) {
+      newGrid[edit.r][edit.c] = edit.zone;
     }
   }
   return { ...layout, id: crypto.randomUUID(), grid: newGrid };
@@ -100,7 +104,6 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
 
   // === Egress: add exit at farthest perimeter cell ===
   const egressIssues = issuesByCategory.get('egress') ?? [];
-  console.log('DEBUG: egressIssues.length =', egressIssues.length);
   if (egressIssues.length > 0) {
     const exits = getExitCells(layout.grid);
     const obstacleZones = new Set<ZoneType>(['storage']);
@@ -126,7 +129,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
 
     if (farthestCells.length > 0) {
       const best = farthestCells[0];
-      const edits: Edit[] = [{ x: best.c, y: best.r, zone: 'exit' }];
+      const edits: Edit[] = [{ r: best.r, c: best.c, zone: 'exit' }];
       const newLayout = applyEdits(layout, edits);
       const newScore = scoreLayout(newLayout);
       if (newScore > currentScore) {
@@ -143,7 +146,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
   }
 
   // === Noise: move noisy zone cell away from sensitive zone ===
-  const noiseIssues = issuesByCategory.get('noise') || [];
+  const noiseIssues = issuesByCategory.get('noise') ?? [];
   if (noiseIssues.length > 0) {
     const noiseSources: { r: number; c: number; zone: ZoneType; level: number }[] = [];
     for (let r = 0; r < layout.grid.length; r++) {
@@ -171,22 +174,21 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
       .sort((a, b) => a.noise - b.noise);
 
     for (const [sr, sc] of sensitiveCells.slice(0, 3)) {
-      let nearestNoiseCell: { r: number; c: number } | null = null;
+      let nearestNoiseCell: { r: number; c: number; zone: ZoneType } | null = null;
       let nearestDist = 999;
       for (const source of noiseSources) {
         const dist = chebyshevDistance(sr, sc, source.r, source.c);
         if (dist < nearestDist) {
           nearestDist = dist;
-          nearestNoiseCell = { r: source.r, c: source.c };
+          nearestNoiseCell = { r: source.r, c: source.c, zone: source.zone };
         }
       }
 
       if (nearestNoiseCell && emptyCellsWithNoise.length > 0) {
         const quietest = emptyCellsWithNoise[0];
-        const noisyZone = layout.grid[nearestNoiseCell.r][nearestNoiseCell.c] as ZoneType;
         const edits: Edit[] = [
-          { x: nearestNoiseCell.c, y: nearestNoiseCell.r, zone: null },
-          { x: quietest.c, y: quietest.r, zone: noisyZone },
+          { r: nearestNoiseCell.r, c: nearestNoiseCell.c, zone: null },
+          { r: quietest.r, c: quietest.c, zone: nearestNoiseCell.zone },
         ];
         const newLayout = applyEdits(layout, edits);
         const newScore = scoreLayout(newLayout);
@@ -206,15 +208,15 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
   }
 
   // === Volume: undersized zones ===
-  const volumeIssues = issuesByCategory.get('volume') || [];
+  const volumeIssues = issuesByCategory.get('volume') ?? [];
   for (const issue of volumeIssues) {
     if (issue.message.includes('gross volume per person')) continue;
-    const zoneMatch = issue.message.match(/Insufficient (\w+) area:/);
+    const zoneMatch = /Insufficient (\w+) area:/.exec(issue.message);
     if (!zoneMatch) continue;
     const zone = zoneMatch[1] as ZoneType;
     if (!isZoneType(zone)) continue;
 
-    const zoneCells = getAllZoneCells(layout.grid).get(zone) || [];
+    const zoneCells = getAllZoneCells(layout.grid).get(zone) ?? [];
     const requiredArea = Math.ceil(
       layout.settings.crewSize * getMinAreaPerPerson(zone, layout.settings.missionDays)
     );
@@ -242,7 +244,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
 
     const cellsToAdd = adjacentEmpty.slice(0, shortfall);
     if (cellsToAdd.length > 0) {
-      const edits: Edit[] = cellsToAdd.map(([r, c]) => ({ x: c, y: r, zone }));
+      const edits: Edit[] = cellsToAdd.map(([r, c]) => ({ r, c, zone }));
       const newLayout = applyEdits(layout, edits);
       const newScore = scoreLayout(newLayout);
       if (newScore > currentScore) {
@@ -260,7 +262,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
   }
 
   // === Requirements: missing zones ===
-  const requirementsIssues = issuesByCategory.get('requirements') || [];
+  const requirementsIssues = issuesByCategory.get('requirements') ?? [];
   for (const issue of requirementsIssues) {
     if (!issue.message.includes('Missing required zone:')) continue;
     const zoneMatch = /Missing required zone: (\w+)/.exec(issue.message);
@@ -286,7 +288,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
       const isStillEmpty =
         layout.grid[r][c] === null || layout.grid[r][c] === 'void';
       if (isStillEmpty) {
-        cellsToPlace.push({ x: c, y: r, zone });
+        cellsToPlace.push({ r, c, zone });
         placed++;
       }
     }

@@ -46,7 +46,7 @@ interface LayoutState {
 
   // Highlighted cells (for suggestion hover)
   highlightedCells: Set<string>;
-  highlightCells: (cells: { x: number; y: number }[]) => void;
+  highlightCells: (cells: { r: number; c: number }[]) => void;
   clearHighlight: () => void;
 
   // Actions
@@ -113,7 +113,7 @@ export const useLayoutStore = create<LayoutState>()(
       highlightedCells: new Set<string>(),
       highlightCells: (cells) => {
         set({
-          highlightedCells: new Set(cells.map((c) => `${c.y},${c.x}`)),
+          highlightedCells: new Set(cells.map((c) => `${c.r},${c.c}`)),
         });
       },
       clearHighlight: () => set({ highlightedCells: new Set() }),

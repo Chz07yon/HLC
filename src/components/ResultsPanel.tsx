@@ -86,12 +86,12 @@ export function ResultsPanel() {
     const newGrid = currentGrid.map((row) => [...row]);
     for (const edit of suggestion.edits) {
       if (
-        edit.y >= 0 &&
-        edit.y < newGrid.length &&
-        edit.x >= 0 &&
-        edit.x < newGrid[edit.y].length
+        edit.r >= 0 &&
+        edit.r < newGrid.length &&
+        edit.c >= 0 &&
+        edit.c < newGrid[edit.r].length
       ) {
-        newGrid[edit.y][edit.x] = edit.zone;
+        newGrid[edit.r][edit.c] = edit.zone;
       }
     }
     const newLayout = { ...currentLayout, id: crypto.randomUUID(), grid: newGrid };
