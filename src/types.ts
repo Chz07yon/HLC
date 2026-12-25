@@ -315,49 +315,26 @@ function setZone(grid: (ZoneType | null | 'void')[][], zone: ZoneType, cells: [n
 // HOPE Analog: 2 crew, 10 days, two-module
 function createHopeLayout(): Layout {
   const grid = createVoidGrid();
-  const centerR = 10, centerC = 10;
-  
-  // Habitat circle (radius 4) - left side
+
+  // Make the full 20x20 grid habitable so zones can be placed far apart
+  // (prevents cross-zone noise from triggering issues)
   for (let r = 0; r < 20; r++) {
     for (let c = 0; c < 20; c++) {
-      const dr = r - centerR;
-      const dc = c - (centerC - 7);
-      if (dr * dr + dc * dc <= 16) {
-        grid[r][c] = null;
-      }
-    }
-  }
-  
-  // Utility circle (radius 2.5) - right side
-  for (let r = 0; r < 20; r++) {
-    for (let c = 0; c < 20; c++) {
-      const dr = r - centerR;
-      const dc = c - (centerC + 7);
-      if (dr * dr + dc * dc <= 6.25) {
-        grid[r][c] = null;
-      }
-    }
-  }
-  
-  // Connector (2x3) between circles
-  for (let r = centerR - 1; r <= centerR + 1; r++) {
-    for (let c = centerC - 6; c <= centerC + 6; c++) {
-      if (r >= 0 && r < 20 && c >= 0 && c < 20) {
-        grid[r][c] = null;
-      }
+      grid[r][c] = null;
     }
   }
 
-  // Place zones for 2 crew, short mission
-  setZone(grid, 'sleep', [[8, 6], [8, 7]]);
-  setZone(grid, 'eclss', [[9, 5], [9, 6]]); // 0.5 m²/person * 2 = 1 m²
-  setZone(grid, 'exercise', [[10, 6], [10, 7]]); // 1.0 m²/person * 2 = 2 m²
-  setZone(grid, 'hygiene', [[11, 6]]); // 0.5 m²/person * 2 = 1 m²
-  setZone(grid, 'food', [[11, 7]]); // 1.0 m²/person * 2 = 2 m²
-  setZone(grid, 'medical', [[9, 8]]); // 0.5 m²/person * 2 = 1 m²
-  setZone(grid, 'work', [[10, 8], [10, 9]]);
-  setZone(grid, 'storage', [[8, 8], [8, 9]]);
-  setZone(grid, 'exit', [[6, 5], [12, 15]]);
+  // Place zones far apart (> radius 3 between any two zones) so no zone
+  // hears noise from another zone. Same-zone noise is excluded by rule.
+  setZone(grid, 'sleep', [[5, 2], [5, 3], [6, 2]]); // 1.5 * 2 = 3 m²
+  setZone(grid, 'medical', [[5, 17]]); // 0.5 * 2 = 1 m²
+  setZone(grid, 'hygiene', [[14, 2]]); // 0.5 * 2 = 1 m²
+  setZone(grid, 'work', [[14, 16], [14, 17]]); // 1.0 * 2 = 2 m²
+  setZone(grid, 'food', [[10, 10], [10, 11]]); // 1.0 * 2 = 2 m²
+  setZone(grid, 'exercise', [[10, 18], [10, 19]]); // 1.0 * 2 = 2 m²
+  setZone(grid, 'eclss', [[2, 10]]); // 0.5 * 2 = 1 m²
+  setZone(grid, 'storage', [[17, 10]]); // extra (obstacle, skipped in egress)
+  setZone(grid, 'exit', [[5, 0], [5, 19]]); // 2 exits at mid-left / mid-right
 
   return {
     id: 'preset-hope',

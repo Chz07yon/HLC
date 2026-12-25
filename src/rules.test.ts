@@ -824,3 +824,62 @@ describe('Storage as obstacle in egress', () => {
     expect(unreachableIssues[0].severity).toBe('critical');
   });
 });
+
+describe('Noise: zones do not count their own noise', () => {
+  function baseGrid(): (ZoneType | null | 'void')[][] {
+    return createGrid(20, 20, (r, c) => {
+      const startR = 5, startC = 5;
+      if (r >= startR && r < startR + 10 && c >= startC && c < startC + 10) return null;
+      return 'void';
+    });
+  }
+
+  function noNoiseIssues(layout: Layout): void {
+    const issues = analyze(layout);
+    const noiseIssues = issues.filter(i => i.category === 'noise');
+    expect(noiseIssues.length).toBe(0);
+  }
+
+  function hasNoiseIssue(layout: Layout, zone: ZoneType): void {
+    const issues = analyze(layout);
+    const noiseIssues = issues.filter(i => i.category === 'noise' && i.message.includes(zone));
+    expect(noiseIssues.length).toBeGreaterThan(0);
+  }
+
+  it('(a) medical block alone has no noise issue', () => {
+    const grid = baseGrid();
+    setZone(grid, 'medical', [[7, 7], [7, 8], [8, 7], [8, 8]]);
+    setZone(grid, 'exit', [[5, 5]]);
+    noNoiseIssues(createLayout({ grid }));
+  });
+
+  it('(b) work block alone has no noise issue', () => {
+    const grid = baseGrid();
+    setZone(grid, 'work', [[7, 7], [7, 8], [8, 7], [8, 8]]);
+    setZone(grid, 'exit', [[5, 5]]);
+    noNoiseIssues(createLayout({ grid }));
+  });
+
+  it('(c) food block alone has no noise issue', () => {
+    const grid = baseGrid();
+    setZone(grid, 'food', [[7, 7], [7, 8], [8, 7], [8, 8]]);
+    setZone(grid, 'exit', [[5, 5]]);
+    noNoiseIssues(createLayout({ grid }));
+  });
+
+  it('(d) exercise adjacent to medical still flags medical', () => {
+    const grid = baseGrid();
+    setZone(grid, 'medical', [[7, 7]]);
+    setZone(grid, 'exercise', [[7, 8]]); // directly adjacent
+    setZone(grid, 'exit', [[5, 5]]);
+    hasNoiseIssue(createLayout({ grid }), 'medical');
+  });
+
+  it('(e) work adjacent to sleep still flags sleep', () => {
+    const grid = baseGrid();
+    setZone(grid, 'sleep', [[7, 7]]);
+    setZone(grid, 'work', [[7, 8]]); // directly adjacent
+    setZone(grid, 'exit', [[5, 5]]);
+    hasNoiseIssue(createLayout({ grid }), 'sleep');
+  });
+});

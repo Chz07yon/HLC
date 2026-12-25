@@ -2,8 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { suggestImprovements, type Suggestion, type Edit } from './suggestions';
 import { analyze } from './rules';
 import { computeScore } from './score';
-import type { Layout, ZoneType } from './types';
-
+import { MISSION_PRESETS_DEFINED, type Layout, type ZoneType } from './types';
 const ROWS = 10;
 const COLS = 10;
 
@@ -251,6 +250,17 @@ describe('suggestImprovements', () => {
   describe('compliant layout', () => {
     it('returns an empty array when there is nothing to improve', () => {
       const layout = makeCompliantLayout();
+      expect(suggestImprovements(layout)).toEqual([]);
+    });
+  });
+
+  describe('HOPE preset good example', () => {
+    it('produces zero issues and no suggestions', () => {
+      const hope = MISSION_PRESETS_DEFINED.find((p) => p.id === 'preset-hope');
+      expect(hope).toBeDefined();
+      const layout = hope!.exampleLayout;
+      const issues = analyze(layout);
+      expect(issues.length).toBe(0);
       expect(suggestImprovements(layout)).toEqual([]);
     });
   });

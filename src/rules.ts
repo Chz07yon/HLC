@@ -391,6 +391,8 @@ function checkNoise(layout: Layout): Issue[] {
           // Compute noise from all sources within radius
           let totalNoise = 0;
           for (const source of noiseSources) {
+            // A zone never counts noise from its own cells (removes self-term).
+            if (source.zone === zone) continue;
             const dist = chebyshevDistance(r, c, source.r, source.c);
             if (dist <= noiseConfig.radius) {
               // Attenuation: level / (distance + 1)
