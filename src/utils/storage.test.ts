@@ -233,7 +233,17 @@ describe('storage.ts', () => {
       const layout = createTestLayout({ name: 'Original' });
       const saved = saveLayout(layout);
       
-      await waitForNextTick();
+      // Wait for the system clock to advance past both saved timestamps so the
+      // duplicate's `new Date()` calls produce different ISO strings.
+      // Date.now() resolution is coarse (~15 ms on Windows), so a 1 ms tick
+      // is not enough to guarantee a different millisecond.
+      const savedMs = Math.max(
+        new Date(saved.createdAt).getTime(),
+        new Date(saved.savedAt).getTime(),
+      );
+      while (Date.now() <= savedMs) {
+        await new Promise(resolve => setTimeout(resolve, 1));
+      }
       
       const duplicated = duplicateLayout(saved.id);
       
