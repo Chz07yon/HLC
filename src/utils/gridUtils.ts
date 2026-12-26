@@ -126,6 +126,29 @@ export function getGridBounds(
   return found ? { minX, maxX, minY, maxY } : null;
 }
 
+/**
+ * Convert a clientX/clientY pointer event into grid cell coordinates.
+ * rect is the bounding client rect of the grid element (the inner cells container),
+ * cellSize is the pixel size of one cell, and bounds are the grid's logical min/max.
+ * Returns null if the point falls outside the grid bounds.
+ */
+export function clientToCell(
+  rect: DOMRect,
+  clientX: number,
+  clientY: number,
+  cellSize: number,
+  bounds: { minX: number; maxX: number; minY: number; maxY: number }
+): { x: number; y: number } | null {
+  const col = Math.floor((clientX - rect.left) / cellSize);
+  const row = Math.floor((clientY - rect.top) / cellSize);
+
+  if (col < bounds.minX || col > bounds.maxX || row < bounds.minY || row > bounds.maxY) {
+    return null;
+  }
+
+  return { x: col, y: row };
+}
+
 export function calculateStats(grid: (ZoneType | null | 'void')[][], ceilingHeight: number) {
   let totalCells = 0;
   const zoneCounts: Record<string, number> = {};

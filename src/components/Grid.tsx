@@ -1,8 +1,8 @@
 import { useLayoutStore } from '../store/useLayoutStore';
 import { GridCell } from './GridCell';
-import { GRID_SIZE, CELL_SIZE, CEILING_HEIGHT } from '../constants';
+import { GRID_SIZE, CELL_SIZE, CEILING_HEIGHT, ZONE_COLORS } from '../constants';
 import type { ZoneType } from '../types';
-import { calculateStats } from '../utils/gridUtils';
+import { calculateStats, clientToCell } from '../utils/gridUtils';
 import { useCallback, useRef, useMemo, useEffect } from 'react';
 
 export function Grid() {
@@ -15,8 +15,8 @@ export function Grid() {
     stopPainting,
   } = useLayoutStore();
 
+  // Ref to the inner grid element (the cells container), NOT the padded wrapper.
   const gridRef = useRef<HTMLDivElement>(null);
-  const boundsRef = useRef<{ minX: number; maxX: number; minY: number; maxY: number } | null>(null);
   const debounceTimeoutRef = useRef<number | null>(null);
   const pendingCellRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -54,26 +54,18 @@ export function Grid() {
     (e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
       if (!gridRef.current || !currentLayout) return null;
       const rect = gridRef.current.getBoundingClientRect();
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      const x = Math.floor((clientX - rect.left) / CELL_SIZE);
-      const y = Math.floor((clientY - rect.top) / CELL_SIZE);
-
-      if (hasContent) {
-        return { x: x + bounds.minX, y: y + bounds.minY };
-      }
-      return { x, y };
-    }, [hasContent, bounds.minX, bounds.minY, currentLayout]);
+      return clientToCell(rect, e.clientX, e.clientY, CELL_SIZE, bounds);
+    }, [bounds, currentLayout]);
 
   // Debounced continue painting - batches rapid pointer moves
   const debouncedContinuePainting = useCallback(
     (cell: { x: number; y: number }) => {
       pendingCellRef.current = cell;
-      
+
       if (debounceTimeoutRef.current !== null) {
         clearTimeout(debounceTimeoutRef.current);
       }
-      
+
       debounceTimeoutRef.current = window.setTimeout(() => {
         if (pendingCellRef.current) {
           continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
@@ -102,8 +94,6 @@ export function Grid() {
       </div>
     );
   }
-
-  boundsRef.current = bounds;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -190,9 +180,9 @@ export function Grid() {
                 key={zone}
                 className="px-2 py-1 rounded text-xs border"
                 style={{
-                  backgroundColor: `${zone}20`,
-                  borderColor: zone,
-                  color: zone,
+                  backgroundColor: `${ZONE_COLORS[zone] || zone}20`,
+                  borderColor: ZONE_COLORS[zone] || zone,
+                  color: ZONE_COLORS[zone] || zone,
                 }}
                 title={`${zone}: ${count} m²`}
               >
@@ -206,7 +196,6 @@ export function Grid() {
       </div>
 
       <div
-        ref={gridRef}
         className="relative flex-1 flex items-center justify-center p-4 touch-none"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -218,7 +207,10 @@ export function Grid() {
           touchAction: 'none',
         }}
       >
+        {/* Inner grid element: ref goes here so getBoundingClientRect maps 1:1 to cells */}
         <div
+          ref={gridRef}
+          data-grid="inner"
           className="grid gap-0"
           style={{
             gridTemplateColumns: `repeat(${gridWidth}, ${CELL_SIZE}px)`,
@@ -262,18 +254,19 @@ function Legend({ zoneCounts, totalCells }: LegendProps) {
         {usedZones.map((zone) => {
           const count = zoneCounts[zone];
           const percentage = totalCells > 0 ? ((count / totalCells) * 100).toFixed(1) : '0';
+          const color = ZONE_COLORS[zone];
           return (
             <div
               key={zone}
               className="flex items-center gap-2 px-2 py-1.5 rounded bg-space-bg border"
-              style={{ borderColor: zone }}
+              style={{ borderColor: color }}
             >
               <div
                 className="w-3 h-3 rounded flex-shrink-0"
-                style={{ backgroundColor: zone }}
+                style={{ backgroundColor: color }}
               />
               <div className="flex flex-col min-w-0">
-                <span className="font-medium capitalize truncate" style={{ color: zone }}>
+                <span className="font-medium capitalize truncate" style={{ color: color }}>
                   {zone}
                 </span>
                 <span className="text-gray-400">{count} cells ({percentage}%)</span>
