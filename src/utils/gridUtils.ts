@@ -139,8 +139,10 @@ export function clientToCell(
   cellSize: number,
   bounds: { minX: number; maxX: number; minY: number; maxY: number }
 ): { x: number; y: number } | null {
-  const col = Math.floor((clientX - rect.left) / cellSize);
-  const row = Math.floor((clientY - rect.top) / cellSize);
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
+  const col = Math.floor((clientX - rect.left) / cellSize) + bounds.minX;
+  const row = Math.floor((clientY - rect.top) / cellSize) + bounds.minY;
 
   if (col < bounds.minX || col > bounds.maxX || row < bounds.minY || row > bounds.maxY) {
     return null;

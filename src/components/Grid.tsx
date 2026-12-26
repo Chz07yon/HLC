@@ -362,6 +362,9 @@ export function Grid() {
 
   const cursorStyle = TOOL_CURSORS[currentTool] || 'crosshair';
 
+  // Default to Sleep zone when none is selected
+  const defaultSelectedZone = selectedZone ?? 'sleep';
+
   return (
     <div className="flex-1 flex flex-col bg-space-bg overflow-auto">
       <div className="flex flex-wrap items-center gap-4 px-4 py-3 bg-space-card border-b border-space-border text-sm font-mono">
@@ -399,6 +402,13 @@ export function Grid() {
           )}
         </div>
       </div>
+
+      {/* Hint when no zone is selected */}
+      {!selectedZone && (
+        <div className="p-3 bg-space-card border-l-4 border-space-orange rounded-lg text-xs text-gray-400 my-4">
+          Pick a zone, then click and drag to paint.
+        </div>
+      )}
 
       <div
         className="relative flex-1 flex items-center justify-center p-4 touch-none"
@@ -439,7 +449,7 @@ export function Grid() {
                   y={y}
                   zone={zone}
                   hovered={isHovered}
-                  selectedZone={selectedZone}
+                  selectedZone={defaultSelectedZone}
                   selected={isSelectedCell}
                 />
               );
@@ -450,7 +460,7 @@ export function Grid() {
         <div className="absolute inset-0 pointer-events-none border border-space-border/50" />
       </div>
 
-      <Toolbar tool={currentTool} zone={selectedZone} />
+      <Toolbar tool={currentTool} zone={defaultSelectedZone} />
 
       <Legend zoneCounts={zoneCounts} totalCells={totalCells} />
     </div>
