@@ -13,6 +13,10 @@ export function Header({ onExportReport }: HeaderProps) {
     theme,
     toggleTheme,
     closeRulesEditor,
+    doUndo,
+    doRedo,
+    canUndo,
+    canRedo,
   } = useLayoutStore();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
@@ -23,7 +27,20 @@ export function Header({ onExportReport }: HeaderProps) {
       closeRulesEditor();
       window.dispatchEvent(new CustomEvent('close-modals'));
     }
-  }, [closeRulesEditor]);
+    // Undo / Redo
+    if (e.key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && canUndo) {
+      e.preventDefault();
+      doUndo();
+    }
+    if (e.key === 'y' && (e.ctrlKey || e.metaKey) && !e.shiftKey && canRedo) {
+      e.preventDefault();
+      doRedo();
+    }
+    if (e.key === 'z' && (e.ctrlKey || e.metaKey) && e.shiftKey && canRedo) {
+      e.preventDefault();
+      doRedo();
+    }
+  }, [closeRulesEditor, doUndo, doRedo, canUndo, canRedo]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
