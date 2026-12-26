@@ -49,6 +49,11 @@ interface LayoutState {
   highlightCells: (cells: { r: number; c: number }[]) => void;
   clearHighlight: () => void;
 
+  // Hover preview cell (for ghost overlay)
+  hoveredCell: { x: number; y: number } | null;
+  setHoveredCell: (x: number, y: number) => void;
+  clearHoveredCell: () => void;
+
   // Actions
   setSettings: (settings: Partial<Settings>) => void;
   updateRulesConfig: (config: Partial<RulesConfigOverride>) => void;
@@ -117,6 +122,10 @@ export const useLayoutStore = create<LayoutState>()(
         });
       },
       clearHighlight: () => set({ highlightedCells: new Set() }),
+
+      hoveredCell: null,
+      setHoveredCell: (x, y) => set({ hoveredCell: { x, y } }),
+      clearHoveredCell: () => set({ hoveredCell: null }),
 
       refreshSavedLayouts: () => {
         set({ savedLayouts: getSavedLayouts() });

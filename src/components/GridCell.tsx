@@ -7,9 +7,10 @@ interface GridCellProps {
   x: number;
   y: number;
   zone: ZoneType | null | 'void';
+  hovered: boolean;
 }
 
-export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
+export const GridCell = memo(function GridCell({ x, y, zone, hovered }: GridCellProps) {
   const selectedZone = useLayoutStore((state) => state.selectedZone);
   const highlightedCells = useLayoutStore((state) => state.highlightedCells);
   const isVoid = zone === 'void';
@@ -49,6 +50,16 @@ export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
         borderColor: zone ? 'transparent' : '#333344',
         borderWidth: zone ? 0 : 1,
         borderStyle: 'solid',
+        // Ghost overlay when hovered: show a lighter tint of the hovered zone
+        ...(hovered && {
+          backgroundColor: hovered && selectedZone
+            ? ZONE_COLORS[selectedZone] + '80'
+            : hovered
+              ? '#4a90d980'
+              : backgroundColor === ZONE_COLORS.null
+                ? ZONE_COLORS.null + '40'
+                : backgroundColor,
+        }),
       }}
       title={isVoid ? 'Void - cannot paint' : `${label} at ${x},${y}`}
       data-cell={`${x},${y}`}
@@ -58,6 +69,12 @@ export const GridCell = memo(function GridCell({ x, y, zone }: GridCellProps) {
         <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 bg-space-card border border-space-border rounded text-xs whitespace-nowrap opacity-0 transition-opacity pointer-events-none z-10">
           {label}
         </div>
+      )}
+      {hovered && selectedZone && zone !== selectedZone && zone !== null && zone !== 'void' && (
+        <div className="absolute inset-0 border-2 border-white/50 rounded pointer-events-none" />
+      )}
+      {hovered && selectedZone === null && !isVoid && (
+        <div className="absolute inset-0 border-2 border-red-500/50 rounded pointer-events-none" />
       )}
     </div>
   );

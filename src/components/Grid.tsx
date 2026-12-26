@@ -1,9 +1,122 @@
 import { useLayoutStore } from '../store/useLayoutStore';
-import { GridCell } from './GridCell';
-import { GRID_SIZE, CELL_SIZE, CEILING_HEIGHT, ZONE_COLORS } from '../constants';
+import { GRID_SIZE, CELL_SIZE, CEILING_HEIGHT, ZONE_COLORS, ZONE_ICONS, ZONE_LABELS } from '../constants';
 import type { ZoneType } from '../types';
 import { calculateStats, clientToCell } from '../utils/gridUtils';
-import { useCallback, useRef, useMemo, useEffect } from 'react';
+import { useCallback, useRef, useMemo, useEffect, memo } from 'react';
+
+const TOOL_LABELS: Record<string, string> = {
+  paint: 'Brush',
+  erase: 'Eraser',
+};
+
+const TOOL_SHORTCUTS: Record<string, string> = {
+  paint: 'B',
+  erase: 'E',
+};
+
+interface GridCellHoverProps {
+  x: number;
+  y: number;
+  zone: ZoneType | null | 'void';
+  hovered: boolean;
+  selectedZone: ZoneType | null;
+}
+
+const GridCellHover = memo(function GridCellHover({ x, y, zone, hovered, selectedZone }: GridCellHoverProps) {
+  const highlightedCells = useLayoutStore((state) => state.highlightedCells);
+  const isVoid = zone === 'void';
+
+  let backgroundColor: string;
+  let icon: string;
+  let label: string;
+
+  if (isVoid) {
+    backgroundColor = ZONE_COLORS.void;
+    icon = ZONE_ICONS.void;
+    label = ZONE_LABELS.void;
+  } else if (zone) {
+    backgroundColor = ZONE_COLORS[zone];
+    icon = ZONE_ICONS[zone];
+    label = ZONE_LABELS[zone];
+  } else {
+    backgroundColor = ZONE_COLORS.null;
+    icon = ZONE_ICONS.null;
+    label = ZONE_LABELS.null;
+  }
+
+  const isSelected = selectedZone && zone === selectedZone;
+  const isHighlighted = highlightedCells.has(`${y},${x}`);
+
+  return (
+    <div
+      className={`relative w-full h-full transition-all duration-100 ${
+        isVoid
+          ? 'cursor-not-allowed opacity-50'
+          : 'cursor-crosshair'
+      } ${isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-space-bg' : ''}${
+        isHighlighted ? 'ring-2 ring-yellow-500 ring-offset-2 ring-offset-space-bg' : ''
+      }`}
+      style={{
+        backgroundColor: zone ? backgroundColor : backgroundColor + '40',
+        borderColor: zone ? 'transparent' : '#333344',
+        borderWidth: zone ? 0 : 1,
+        borderStyle: 'solid',
+        ...(hovered && {
+          backgroundColor: hovered && selectedZone
+            ? ZONE_COLORS[selectedZone] + '80'
+            : hovered && selectedZone === null && !isVoid
+              ? '#4a90d980'
+              : hovered && selectedZone === null && isVoid
+                ? '#4a90d980'
+                : backgroundColor,
+        }),
+      }}
+      title={isVoid ? 'Void - cannot paint' : `${label} at ${x},${y}`}
+      data-cell={`${x},${y}`}
+    >
+      <span className="text-xs opacity-80 pointer-events-none">{icon}</span>
+      {zone && !isVoid && (
+        <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 bg-space-card border border-space-border rounded text-xs whitespace-nowrap opacity-0 transition-opacity pointer-events-none z-10">
+          {label}
+        </div>
+      )}
+      {hovered && selectedZone && zone !== selectedZone && zone !== null && zone !== 'void' && (
+        <div className="absolute inset-0 border-2 border-white/50 rounded pointer-events-none" />
+      )}
+      {hovered && selectedZone === null && !isVoid && (
+        <div className="absolute inset-0 border-2 border-red-500/50 rounded pointer-events-none" />
+      )}
+    </div>
+  );
+});
+
+GridCellHover.displayName = 'GridCellHover';
+
+interface ToolbarProps {
+  tool: string;
+  zone: ZoneType | null;
+}
+
+function Toolbar({ tool, zone }: ToolbarProps) {
+  const label = TOOL_LABELS[tool] || tool;
+  const shortcut = TOOL_SHORTCUTS[tool] || '';
+  const zoneName = zone ? zone.charAt(0).toUpperCase() + zone.slice(1) : 'Eraser';
+
+  return (
+    <div className="absolute -top-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 px-3 py-2 bg-space-card border border-space-border rounded-lg shadow-lg z-20">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-medium text-space-orange">{label}</span>
+        <span className="text-xs text-gray-400 bg-space-bg px-1 rounded">⌨️ {shortcut}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-gray-400">Zone:</span>
+        <span className="px-2 py-0.5 rounded text-xs font-mono" style={{ backgroundColor: ZONE_COLORS[zone ?? 'null'], color: '#fff' }}>
+          {zoneName}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function Grid() {
   const {
@@ -13,6 +126,9 @@ export function Grid() {
     startPainting,
     continuePainting,
     stopPainting,
+    hoveredCell,
+    setHoveredCell,
+    clearHoveredCell,
   } = useLayoutStore();
 
   // Ref to the inner grid element (the cells container), NOT the padded wrapper.
@@ -109,8 +225,11 @@ export function Grid() {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isPainting) return;
     const cell = getCellFromEvent(e);
+    if (cell) {
+      setHoveredCell(cell.x, cell.y);
+    }
+    if (!isPainting) return;
     if (!cell) return;
 
     if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
@@ -134,6 +253,7 @@ export function Grid() {
   };
 
   const handlePointerLeave = () => {
+    clearHoveredCell();
     if (isPainting) {
       // Flush any pending paint before stopping
       if (pendingCellRef.current) {
@@ -156,6 +276,9 @@ export function Grid() {
     const { clearCell } = useLayoutStore.getState();
     clearCell(cell.x, cell.y);
   };
+
+  // Determine cursor style based on tool and hover state
+  const cursorStyle = isPainting ? 'crosshair' : selectedZone ? 'crosshair' : 'crosshair';
 
   return (
     <div className="flex-1 flex flex-col bg-space-bg overflow-auto">
@@ -205,6 +328,7 @@ export function Grid() {
         onContextMenu={handleContextMenu}
         style={{
           touchAction: 'none',
+          cursor: cursorStyle,
         }}
       >
         {/* Inner grid element: ref goes here so getBoundingClientRect maps 1:1 to cells */}
@@ -224,13 +348,25 @@ export function Grid() {
               if (hasContent && (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY)) {
                 return null;
               }
-              return <GridCell key={`${x},${y}`} x={x} y={y} zone={zone} />;
+              const isHovered = hoveredCell?.x === x && hoveredCell?.y === y;
+              return (
+                <GridCellHover
+                  key={`${x},${y}`}
+                  x={x}
+                  y={y}
+                  zone={zone}
+                  hovered={isHovered}
+                  selectedZone={selectedZone}
+                />
+              );
             })
           )}
         </div>
 
         <div className="absolute inset-0 pointer-events-none border border-space-border/50" />
       </div>
+
+      <Toolbar tool={selectedZone ? 'paint' : 'erase'} zone={selectedZone} />
 
       <Legend zoneCounts={zoneCounts} totalCells={totalCells} />
     </div>
