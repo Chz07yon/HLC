@@ -63,11 +63,11 @@ npx playwright test
 
 | Preset | Crew | Duration | Shape | Expected Score | Inspiration |
 |--------|------|----------|-------|----------------|-------------|
-| **HOPE Analog** | 2 | 10 days | Two-Module | 100 | NASA HOPE transit habitat analog |
-| **HOPE Analog (Needs Work)** | 2 | 10 days | Two-Module | ~89 (flawed demo) | NASA HOPE transit habitat analog with deliberate flaws |
-| **Gaganyaan LEO** | 3 | 7 days | Circle | 100 | ISRO Gaganyaan orbital mission |
-| **Station-Class (BAS)** | 6 | 180 days | Rectangle | 100 | ISS-style station module |
-| **Lunar Surface 2040** | 4 | 500 days | L-Shape | 100 | NASA Artemis Base Camp concept |
+| **HOPE Analog** | 2 | 10 days | Two-Module | 100 | ISRO Human Space Flight Centre (Ladakh) - inspired by publicly described mission concepts |
+| **HOPE Analog (Needs Work)** | 2 | 10 days | Two-Module | ~89 (flawed demo) | ISRO HOPE analog with deliberate flaws (demo layout) |
+| **Gaganyaan LEO** | 3 | 7 days | Circle | 100 | ISRO Gaganyaan orbital mission - inspired by publicly described mission concepts |
+| **Station-Class (BAS)** | 6 | 180 days | Rectangle | 100 | ISS-style station module - inspired by publicly described mission concepts |
+| **Lunar Surface 2040** | 4 | 500 days | L-Shape | 100 | NASA Artemis Base Camp concept - inspired by publicly described mission concepts |
 
 > **Note**: These presets are *inspired by* real mission concepts and architectures. They are **not official designs** from NASA, ESA, ISRO, or any space agency.
 

@@ -503,7 +503,7 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
   {
     id: 'preset-hope',
     name: 'HOPE Analog',
-    description: 'NASA HOPE transit habitat analog - dual-module design for transit + surface operations. Two connected circular modules.',
+    description: 'ISRO Human Space Flight Centre (Ladakh) HOPE analog habitat - inspired by publicly described mission concepts. Dual-module design for transit and surface operations.',
     crewSize: 2,
     missionDays: 10,
     shape: 'two-module',
@@ -525,7 +525,7 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
   {
     id: 'preset-gaganyaan',
     name: 'Gaganyaan LEO',
-    description: 'ISRO Gaganyaan orbital mission - tight capsule layout for 3 crew, 7-day LEO mission. Expect volume trade-offs.',
+    description: 'ISRO Gaganyaan orbital mission - tight capsule layout for 3 crew, 7-day LEO mission. Inspired by publicly described mission concepts. Expect volume trade-offs.',
     crewSize: 3,
     missionDays: 7,
     shape: 'circle',
@@ -536,7 +536,7 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
   {
     id: 'preset-station',
     name: 'Station-Class (BAS)',
-    description: 'ISS-style station module - long-duration research platform for 6 crew, 180 days. Rectangular layout with two exits.',
+    description: 'ISS-style station module - long-duration research platform for 6 crew, 180 days. Inspired by publicly described mission concepts. Rectangular layout with two exits.',
     crewSize: 6,
     missionDays: 180,
     shape: 'rectangle',
@@ -547,7 +547,7 @@ export const MISSION_PRESETS_DEFINED: MissionPreset[] = [
   {
     id: 'preset-lunar',
     name: 'Lunar Surface 2040',
-    description: 'NASA Artemis Base Camp concept - extended lunar surface stay for 4 crew, 500 days. L-shaped habitat.',
+    description: 'NASA Artemis Base Camp concept - extended lunar surface stay for 4 crew, 500 days. Inspired by publicly described mission concepts. L-shaped habitat.',
     crewSize: 4,
     missionDays: 500,
     shape: 'L',
