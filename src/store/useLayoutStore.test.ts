@@ -46,3 +46,40 @@ describe('useLayoutStore theme', () => {
     expect(useLayoutStore.getState().theme).toBe('dark');
   });
 });
+
+describe('useLayoutStore default zone', () => {
+  it('defaults selectedZone to sleep', () => {
+    const { selectedZone } = useLayoutStore.getState();
+    expect(selectedZone).toBe('sleep');
+  });
+
+  it('startPainting on empty cell paints sleep', () => {
+    const { newLayout, startPainting } = useLayoutStore.getState();
+
+    // First create a layout
+    newLayout();
+
+    const { currentLayout } = useLayoutStore.getState();
+    if (!currentLayout) throw new Error('No current layout');
+
+    // Find an empty cell
+    let targetCell: [number, number] | null = null;
+    for (let y = 0; y < currentLayout.grid.length; y++) {
+      for (let x = 0; x < currentLayout.grid[y].length; x++) {
+        if (currentLayout.grid[y][x] === 'void' || currentLayout.grid[y][x] === null) {
+          targetCell = [x, y];
+          break;
+        }
+      }
+      if (targetCell) break;
+    }
+
+    expect(targetCell).toBeDefined();
+    const [tx, ty] = targetCell!;
+    startPainting(tx, ty, 'paint');
+
+    const { currentLayout: updatedLayout } = useLayoutStore.getState();
+    if (!updatedLayout) throw new Error('No layout after startPainting');
+    expect(updatedLayout.grid[ty][tx]).toBe('sleep');
+  });
+});

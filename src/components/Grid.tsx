@@ -152,20 +152,15 @@ export function Grid() {
     setHoveredCell,
     clearHoveredCell,
     currentTool,
-    setCurrentTool,
     selectedCells,
     setSelectedCells,
     clearSelection,
-    setSelectedZone,
-    deleteSelectedCells,
   } = useLayoutStore();
 
-  // Ref to the inner grid element (the cells container), NOT the padded wrapper.
   const gridRef = useRef<HTMLDivElement>(null);
   const debounceTimeoutRef = useRef<number | null>(null);
   const pendingCellRef = useRef<{ x: number; y: number } | null>(null);
 
-  // Compute bounds and dimensions
   const bounds = useMemo(() => {
     if (!currentLayout) {
       return { minX: GRID_SIZE, maxX: -1, minY: GRID_SIZE, maxY: -1 };
@@ -204,7 +199,6 @@ export function Grid() {
     [bounds, currentLayout]
   );
 
-  // Debounced continue painting - batches rapid pointer moves
   const debouncedContinuePainting = useCallback(
     (cell: { x: number; y: number }) => {
       pendingCellRef.current = cell;
@@ -219,10 +213,9 @@ export function Grid() {
           pendingCellRef.current = null;
         }
         debounceTimeoutRef.current = null;
-      }, 16); // ~60fps
+      }, 16);
     }, [continuePainting]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (debounceTimeoutRef.current !== null) {
@@ -230,53 +223,6 @@ export function Grid() {
       }
     };
   }, []);
-
-  // Keyboard shortcuts
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'b') setCurrentTool('brush');
-    else if (e.key === 'r') setCurrentTool('rectangle');
-    else if (e.key === 'f') setCurrentTool('fill');
-    else if (e.key === 'l') setCurrentTool('line');
-    else if (e.key === 'e') setCurrentTool('eraser');
-    else if (e.key === 'v') setCurrentTool('select');
-    else if (e.key === 'Escape') clearSelection();
-    else if (e.key === 'Delete' || e.key === 'Backspace') {
-      deleteSelectedCells();
-    } else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      const { currentLayout: cl } = useLayoutStore.getState();
-      if (cl) {
-        const cells: [number, number][] = [];
-        for (let yy = 0; yy < cl.grid.length; yy++) {
-          for (let xx = 0; xx < cl.grid[yy].length; xx++) {
-            if (cl.grid[yy][xx] !== 'void' && cl.grid[yy][xx] !== null) {
-              cells.push([xx, yy]);
-            }
-          }
-        }
-        setSelectedCells(cells);
-      }
-    } else if (e.key >= '1' && e.key <= '9') {
-      const zoneMap: Record<string, ZoneType> = {
-        '1': 'sleep',
-        '2': 'exercise',
-        '3': 'hygiene',
-        '4': 'food',
-        '5': 'work',
-        '6': 'medical',
-        '7': 'storage',
-        '8': 'exit',
-        '9': 'eclss',
-      };
-      const zone = zoneMap[e.key];
-      if (zone) setSelectedZone(zone);
-    }
-  };
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedZone, setSelectedCells, setCurrentTool, clearSelection, deleteSelectedCells, setSelectedZone]);
 
   if (!currentLayout) {
     return (
@@ -321,7 +267,6 @@ export function Grid() {
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isPainting) return;
-    // Flush any pending paint
     if (pendingCellRef.current) {
       continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
       pendingCellRef.current = null;
@@ -338,7 +283,6 @@ export function Grid() {
   const handlePointerLeave = () => {
     clearHoveredCell();
     if (isPainting) {
-      // Flush any pending paint before stopping
       if (pendingCellRef.current) {
         continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
         pendingCellRef.current = null;
@@ -361,8 +305,6 @@ export function Grid() {
   };
 
   const cursorStyle = TOOL_CURSORS[currentTool] || 'crosshair';
-
-  // Default to Sleep zone when none is selected
   const defaultSelectedZone = selectedZone ?? 'sleep';
 
   return (
@@ -403,7 +345,6 @@ export function Grid() {
         </div>
       </div>
 
-      {/* Hint when no zone is selected */}
       {!selectedZone && (
         <div className="p-3 bg-space-card border-l-4 border-space-orange rounded-lg text-xs text-gray-400 my-4">
           Pick a zone, then click and drag to paint.
@@ -423,18 +364,7 @@ export function Grid() {
           cursor: cursorStyle,
         }}
       >
-        {/* Inner grid element: ref goes here so getBoundingClientRect maps 1:1 to cells */}
-        <div
-          ref={gridRef}
-          data-grid="inner"
-          className="grid gap-0"
-          style={{
-            gridTemplateColumns: `repeat(${gridWidth}, ${CELL_SIZE}px)`,
-            gridTemplateRows: `repeat(${gridHeight}, ${CELL_SIZE}px)`,
-            width: gridWidth * CELL_SIZE,
-            height: gridHeight * CELL_SIZE,
-          }}
-        >
+        <div ref={gridRef} data-grid="inner" className="grid gap-0" style={{ gridTemplateColumns: `repeat(${gridWidth}, ${CELL_SIZE}px)`, gridTemplateRows: `repeat(${gridHeight}, ${CELL_SIZE}px)`, width: gridWidth * CELL_SIZE, height: gridHeight * CELL_SIZE }}>
           {currentLayout.grid.map((row, y) =>
             row.map((zone: ZoneType | null | 'void', x) => {
               if (hasContent && (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY)) {
@@ -443,15 +373,7 @@ export function Grid() {
               const isHovered = hoveredCell?.x === x && hoveredCell?.y === y;
               const isSelectedCell = selectedCells.has(`${x},${y}`);
               return (
-                <GridCellHover
-                  key={`${x},${y}`}
-                  x={x}
-                  y={y}
-                  zone={zone}
-                  hovered={isHovered}
-                  selectedZone={defaultSelectedZone}
-                  selected={isSelectedCell}
-                />
+                <GridCellHover key={`${x},${y}`} x={x} y={y} zone={zone} hovered={isHovered} selectedZone={defaultSelectedZone} selected={isSelectedCell} />
               );
             })
           )}
@@ -461,7 +383,6 @@ export function Grid() {
       </div>
 
       <Toolbar tool={currentTool} zone={defaultSelectedZone} />
-
       <Legend zoneCounts={zoneCounts} totalCells={totalCells} />
     </div>
   );
@@ -486,15 +407,8 @@ function Legend({ zoneCounts, totalCells }: LegendProps) {
           const percentage = totalCells > 0 ? ((count / totalCells) * 100).toFixed(1) : '0';
           const color = ZONE_COLORS[zone];
           return (
-            <div
-              key={zone}
-              className="flex items-center gap-2 px-2 py-1.5 rounded bg-space-bg border"
-              style={{ borderColor: color }}
-            >
-              <div
-                className="w-3 h-3 rounded flex-shrink-0"
-                style={{ backgroundColor: color }}
-              />
+            <div key={zone} className="flex items-center gap-2 px-2 py-1.5 rounded bg-space-bg border" style={{ borderColor: color }}>
+              <div className="w-3 h-3 rounded flex-shrink-0" style={{ backgroundColor: color }} />
               <div className="flex flex-col min-w-0">
                 <span className="font-medium capitalize truncate" style={{ color: color }}>
                   {zone}

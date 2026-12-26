@@ -129,7 +129,7 @@ export const useLayoutStore = create<LayoutState>()(
     (set, get) => ({
       currentLayout: null,
       settings: DEFAULT_SETTINGS,
-      selectedZone: null,
+      selectedZone: 'sleep',
       selectedIssueId: null,
       isPainting: false,
       paintAction: null,
@@ -318,7 +318,7 @@ export const useLayoutStore = create<LayoutState>()(
 
         const newGrid = currentLayout.grid.map((row, rowIndex) =>
           row.map((cell, colIndex) => {
-            if (colIndex === x && rowIndex === y && cell !== 'void') {
+            if (colIndex === x && rowIndex === y) {
               return zone;
             }
             return cell;
