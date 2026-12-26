@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useLayoutStore } from './useLayoutStore';
+import { cellsBetween } from '../utils/gridUtils';
 
 describe('useLayoutStore theme', () => {
   beforeEach(() => {
@@ -81,5 +82,112 @@ describe('useLayoutStore default zone', () => {
     const { currentLayout: updatedLayout } = useLayoutStore.getState();
     if (!updatedLayout) throw new Error('No layout after startPainting');
     expect(updatedLayout.grid[ty][tx]).toBe('sleep');
+  });
+});
+
+describe('useLayoutStore stroke painting', () => {
+  beforeEach(() => {
+    useLayoutStore.setState({ selectedZone: 'sleep' });
+  });
+
+  it('paintCells fills a fast 10-cell jump with no gaps', () => {
+    const { newLayout, paintCells } = useLayoutStore.getState();
+    newLayout();
+
+    const { currentLayout } = useLayoutStore.getState();
+    if (!currentLayout) throw new Error('No current layout');
+
+    // Find a horizontal run of at least 10 empty (null) cells in one row.
+    let start: [number, number] | null = null;
+    let end: [number, number] | null = null;
+    for (let y = 0; y < currentLayout.grid.length; y++) {
+      let run = 0;
+      let runStart = 0;
+      for (let x = 0; x < currentLayout.grid[y].length; x++) {
+        if (currentLayout.grid[y][x] === null) {
+          if (run === 0) runStart = x;
+          run++;
+          if (run >= 10) {
+            start = [runStart, y];
+            end = [x, y];
+            break;
+          }
+        } else {
+          run = 0;
+        }
+      }
+      if (start) break;
+    }
+
+    expect(start).toBeDefined();
+    expect(end).toBeDefined();
+    const [sx, sy] = start!;
+    const [ex, ey] = end!;
+
+    paintCells(cellsBetween({ x: sx, y: sy }, { x: ex, y: ey }), 'sleep');
+
+    const { currentLayout: after } = useLayoutStore.getState();
+    if (!after) throw new Error('No layout after paintCells');
+    for (let x = sx; x <= ex; x++) {
+      expect(after.grid[sy][x]).toBe('sleep');
+    }
+  });
+
+  it('a whole stroke batch is one undo step', () => {
+    const { newLayout, paintCells, doUndo } = useLayoutStore.getState();
+    newLayout();
+
+    const { currentLayout } = useLayoutStore.getState();
+    if (!currentLayout) throw new Error('No current layout');
+
+    // Find 5 empty cells in a row.
+    let start: [number, number] | null = null;
+    for (let y = 0; y < currentLayout.grid.length; y++) {
+      let run = 0;
+      let runStart = 0;
+      for (let x = 0; x < currentLayout.grid[y].length; x++) {
+        if (currentLayout.grid[y][x] === null) {
+          if (run === 0) runStart = x;
+          run++;
+          if (run >= 5) {
+            start = [runStart, y];
+            break;
+          }
+        } else {
+          run = 0;
+        }
+      }
+      if (start) break;
+    }
+
+    expect(start).toBeDefined();
+    const [sx, sy] = start!;
+
+    const beforeId = currentLayout.id;
+    const historyBefore = useLayoutStore.getState().history.past.length;
+
+    paintCells(
+      cellsBetween({ x: sx, y: sy }, { x: sx + 4, y: sy }),
+      'sleep'
+    );
+
+    const { currentLayout: after, history } = useLayoutStore.getState();
+    if (!after) throw new Error('No layout after paintCells');
+    // One history entry for the whole batch (one undo step).
+    expect(history.past.length).toBe(historyBefore + 1);
+    expect(after.id).toBe(beforeId); // same layout, new history entry
+    expect(useLayoutStore.getState().canUndo).toBe(true);
+    for (let x = sx; x <= sx + 4; x++) {
+      expect(after.grid[sy][x]).toBe('sleep');
+    }
+
+    // One undo reverts the entire batch (all 5 cells).
+    doUndo();
+    const { currentLayout: reverted } = useLayoutStore.getState();
+    if (!reverted) throw new Error('No layout after undo');
+    expect(reverted.id).toBe(beforeId);
+    for (let x = sx; x <= sx + 4; x++) {
+      expect(reverted.grid[sy][x]).toBe(null);
+    }
   });
 });

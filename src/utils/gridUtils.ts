@@ -151,6 +151,42 @@ export function clientToCell(
   return { x: col, y: row };
 }
 
+/**
+ * Bresenham line algorithm: returns every grid cell on the line from `a` to `b`
+ * (inclusive of both endpoints). Works for horizontal, vertical, diagonal,
+ * steep and reversed directions. Used to fill the gaps left by pointer moves
+ * so dragging never skips cells.
+ */
+export function cellsBetween(
+  a: { x: number; y: number },
+  b: { x: number; y: number }
+): { x: number; y: number }[] {
+  const cells: { x: number; y: number }[] = [];
+  let x0 = a.x;
+  let y0 = a.y;
+  const x1 = b.x;
+  const y1 = b.y;
+  const dx = Math.abs(x1 - x0);
+  const dy = -Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    cells.push({ x: x0, y: y0 });
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      x0 += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      y0 += sy;
+    }
+  }
+  return cells;
+}
+
 export function calculateStats(grid: (ZoneType | null | 'void')[][], ceilingHeight: number) {
   let totalCells = 0;
   const zoneCounts: Record<string, number> = {};

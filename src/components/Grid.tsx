@@ -1,8 +1,8 @@
 import { useLayoutStore } from '../store/useLayoutStore';
 import { GRID_SIZE, CELL_SIZE, CEILING_HEIGHT, ZONE_COLORS, ZONE_ICONS, ZONE_LABELS } from '../constants';
 import type { ZoneType } from '../types';
-import { calculateStats, clientToCell } from '../utils/gridUtils';
-import { useCallback, useRef, useMemo, useEffect, memo } from 'react';
+import { calculateStats, clientToCell, cellsBetween } from '../utils/gridUtils';
+import { useCallback, useRef, useMemo, memo } from 'react';
 
 const TOOL_LABELS: Record<string, string> = {
   brush: 'Brush',
@@ -155,11 +155,12 @@ export function Grid() {
     selectedCells,
     setSelectedCells,
     clearSelection,
+    paintCells,
   } = useLayoutStore();
 
   const gridRef = useRef<HTMLDivElement>(null);
-  const debounceTimeoutRef = useRef<number | null>(null);
-  const pendingCellRef = useRef<{ x: number; y: number } | null>(null);
+  const lastPaintedCellRef = useRef<{ x: number; y: number } | null>(null);
+  const strokeCellsRef = useRef<Set<string>>(new Set());
 
   const bounds = useMemo(() => {
     if (!currentLayout) {
@@ -199,31 +200,6 @@ export function Grid() {
     [bounds, currentLayout]
   );
 
-  const debouncedContinuePainting = useCallback(
-    (cell: { x: number; y: number }) => {
-      pendingCellRef.current = cell;
-
-      if (debounceTimeoutRef.current !== null) {
-        clearTimeout(debounceTimeoutRef.current);
-      }
-
-      debounceTimeoutRef.current = window.setTimeout(() => {
-        if (pendingCellRef.current) {
-          continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
-          pendingCellRef.current = null;
-        }
-        debounceTimeoutRef.current = null;
-      }, 16);
-    }, [continuePainting]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimeoutRef.current !== null) {
-        clearTimeout(debounceTimeoutRef.current);
-      }
-    };
-  }, []);
-
   if (!currentLayout) {
     return (
       <div className="flex-1 flex items-center justify-center bg-space-bg">
@@ -248,6 +224,11 @@ export function Grid() {
       const action = selectedZone ? 'paint' : 'erase';
       startPainting(cell.x, cell.y, action);
 
+      // Seed the stroke with the first painted cell so the line-fill on move
+      // has a continuous start point.
+      lastPaintedCellRef.current = cell;
+      strokeCellsRef.current = new Set([`${cell.x},${cell.y}`]);
+
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     }
   };
@@ -260,39 +241,50 @@ export function Grid() {
     if (!isPainting) return;
     if (!cell) return;
 
+    // Brush strokes fill every cell on the line from the last painted cell to
+    // the new one, so dragging across gaps never leaves unpainted cells.
+    if (currentTool === 'brush' && selectedZone) {
+      if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
+
+      const line = cellsBetween(lastPaintedCellRef.current ?? cell, cell);
+      const toPaint = line.filter(
+        ({ x, y }) =>
+          currentLayout.grid[y]?.[x] !== 'void' &&
+          !strokeCellsRef.current.has(`${x},${y}`)
+      );
+      if (toPaint.length > 0) {
+        paintCells(toPaint, selectedZone);
+        for (const { x, y } of toPaint) {
+          strokeCellsRef.current.add(`${x},${y}`);
+        }
+        lastPaintedCellRef.current = cell;
+      }
+      return;
+    }
+
     if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
 
-    debouncedContinuePainting(cell);
+    continuePainting(cell.x, cell.y);
+  };
+
+  const endPainting = (e?: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPainting) return;
+    stopPainting();
+    clearSelection();
+    lastPaintedCellRef.current = null;
+    strokeCellsRef.current = new Set();
+    if (e) {
+      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isPainting) return;
-    if (pendingCellRef.current) {
-      continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
-      pendingCellRef.current = null;
-    }
-    if (debounceTimeoutRef.current !== null) {
-      clearTimeout(debounceTimeoutRef.current);
-      debounceTimeoutRef.current = null;
-    }
-    stopPainting();
-    clearSelection();
-    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    endPainting(e);
   };
 
   const handlePointerLeave = () => {
     clearHoveredCell();
-    if (isPainting) {
-      if (pendingCellRef.current) {
-        continuePainting(pendingCellRef.current.x, pendingCellRef.current.y);
-        pendingCellRef.current = null;
-      }
-      if (debounceTimeoutRef.current !== null) {
-        clearTimeout(debounceTimeoutRef.current);
-        debounceTimeoutRef.current = null;
-      }
-      stopPainting();
-    }
+    endPainting();
   };
 
   const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {

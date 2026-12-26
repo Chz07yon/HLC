@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clientToCell } from './gridUtils';
+import { clientToCell, cellsBetween } from './gridUtils';
 
 function makeRect(left: number, top: number, width: number, height: number): DOMRect {
   return {
@@ -93,5 +93,87 @@ describe('clientToCell', () => {
     const rect = makeRect(100, 100, 300, 0);
     const result = clientToCell(rect, 150, 150, 30, defaultBounds);
     expect(result).toBeNull();
+  });
+});
+
+describe('cellsBetween', () => {
+  it('paints a single cell when start equals end', () => {
+    expect(cellsBetween({ x: 5, y: 5 }, { x: 5, y: 5 })).toEqual([
+      { x: 5, y: 5 },
+    ]);
+  });
+
+  it('paints a horizontal line left to right', () => {
+    expect(cellsBetween({ x: 2, y: 4 }, { x: 6, y: 4 })).toEqual([
+      { x: 2, y: 4 },
+      { x: 3, y: 4 },
+      { x: 4, y: 4 },
+      { x: 5, y: 4 },
+      { x: 6, y: 4 },
+    ]);
+  });
+
+  it('paints a horizontal line right to left (reversed)', () => {
+    expect(cellsBetween({ x: 6, y: 4 }, { x: 2, y: 4 })).toEqual([
+      { x: 6, y: 4 },
+      { x: 5, y: 4 },
+      { x: 4, y: 4 },
+      { x: 3, y: 4 },
+      { x: 2, y: 4 },
+    ]);
+  });
+
+  it('paints a vertical line top to bottom', () => {
+    expect(cellsBetween({ x: 3, y: 2 }, { x: 3, y: 6 })).toEqual([
+      { x: 3, y: 2 },
+      { x: 3, y: 3 },
+      { x: 3, y: 4 },
+      { x: 3, y: 5 },
+      { x: 3, y: 6 },
+    ]);
+  });
+
+  it('paints a vertical line bottom to top (reversed)', () => {
+    expect(cellsBetween({ x: 3, y: 6 }, { x: 3, y: 2 })).toEqual([
+      { x: 3, y: 6 },
+      { x: 3, y: 5 },
+      { x: 3, y: 4 },
+      { x: 3, y: 3 },
+      { x: 3, y: 2 },
+    ]);
+  });
+
+  it('paints a diagonal line', () => {
+    expect(cellsBetween({ x: 2, y: 2 }, { x: 6, y: 6 })).toEqual([
+      { x: 2, y: 2 },
+      { x: 3, y: 3 },
+      { x: 4, y: 4 },
+      { x: 5, y: 5 },
+      { x: 6, y: 6 },
+    ]);
+  });
+
+  it('paints a steep line (more y steps than x steps)', () => {
+    expect(cellsBetween({ x: 5, y: 2 }, { x: 6, y: 8 })).toEqual([
+      { x: 5, y: 2 },
+      { x: 5, y: 3 },
+      { x: 5, y: 4 },
+      { x: 6, y: 5 },
+      { x: 6, y: 6 },
+      { x: 6, y: 7 },
+      { x: 6, y: 8 },
+    ]);
+  });
+
+  it('paints a shallow reversed diagonal', () => {
+    expect(cellsBetween({ x: 8, y: 8 }, { x: 2, y: 4 })).toEqual([
+      { x: 8, y: 8 },
+      { x: 7, y: 7 },
+      { x: 6, y: 7 },
+      { x: 5, y: 6 },
+      { x: 4, y: 5 },
+      { x: 3, y: 5 },
+      { x: 2, y: 4 },
+    ]);
   });
 });

@@ -90,6 +90,17 @@ interface LayoutState {
   setRulesConfig: (config: Partial<RulesConfigOverride>) => void;
   resetRulesConfig: () => void;
   paintCell: (x: number, y: number, zone: ZoneType | null | 'void') => void;
+
+  /**
+   * Paint multiple cells in a single batch (one history entry / one undo step).
+   * Skips `void` cells and cells already at `zone`. Used for continuous stroke
+   * painting so dragging never leaves gaps between pointer moves.
+   */
+  paintCells: (
+    cells: { x: number; y: number }[],
+    zone: ZoneType | null | 'void'
+  ) => void;
+
   clearCell: (x: number, y: number) => void;
   resetGrid: () => void;
   setSelectedZone: (zone: ZoneType | null) => void;
@@ -208,8 +219,10 @@ export const useLayoutStore = create<LayoutState>()(
               }
             : null;
 
-          // Push to history
-          const newHistory = newLayout ? pushHistory(state.history, newLayout) : state.history;
+          // Push to history (the layout before this change, so undo can revert it)
+          const newHistory = state.currentLayout
+            ? pushHistory(state.history, state.currentLayout)
+            : state.history;
 
           return {
             settings: updatedSettings,
@@ -326,7 +339,32 @@ export const useLayoutStore = create<LayoutState>()(
         );
 
         const newLayout = { ...currentLayout, grid: newGrid };
-        const newHistory = pushHistory(get().history, newLayout);
+        const newHistory = pushHistory(get().history, currentLayout);
+
+        set({
+          currentLayout: newLayout,
+          history: newHistory,
+          canUndo: canUndo(newHistory),
+          canRedo: canRedo(newHistory),
+        });
+      },
+
+      paintCells: (cells, zone) => {
+        const { currentLayout } = get();
+        if (!currentLayout || cells.length === 0) return;
+
+        const newGrid = currentLayout.grid.map((row) => [...row]);
+        let changed = false;
+        for (const { x, y } of cells) {
+          if (newGrid[y]?.[x] === 'void') continue;
+          if (newGrid[y][x] === zone) continue;
+          newGrid[y][x] = zone;
+          changed = true;
+        }
+        if (!changed) return;
+
+        const newLayout = { ...currentLayout, grid: newGrid };
+        const newHistory = pushHistory(get().history, currentLayout);
 
         set({
           currentLayout: newLayout,
@@ -350,7 +388,7 @@ export const useLayoutStore = create<LayoutState>()(
         );
 
         const newLayout = { ...currentLayout, grid: newGrid };
-        const newHistory = pushHistory(get().history, newLayout);
+        const newHistory = pushHistory(get().history, currentLayout);
 
         set({
           currentLayout: newLayout,
@@ -366,7 +404,7 @@ export const useLayoutStore = create<LayoutState>()(
 
         const newGrid = generateGridFromSettings(settings);
         const newLayout = { ...currentLayout, grid: newGrid };
-        const newHistory = pushHistory(get().history, newLayout);
+        const newHistory = pushHistory(get().history, currentLayout);
 
         set({
           currentLayout: newLayout,
@@ -391,7 +429,7 @@ export const useLayoutStore = create<LayoutState>()(
           }
         }
         const newLayout = { ...layout, grid: newGrid };
-        const newHistory = pushHistory(get().history, newLayout);
+        const newHistory = pushHistory(get().history, layout);
         set({
           currentLayout: newLayout,
           history: newHistory,
@@ -431,7 +469,7 @@ export const useLayoutStore = create<LayoutState>()(
         }
 
         const newLayout = { ...layout, grid: newGrid };
-        const newHistory = pushHistory(get().history, newLayout);
+        const newHistory = pushHistory(get().history, layout);
         set({
           currentLayout: newLayout,
           history: newHistory,
@@ -469,7 +507,7 @@ export const useLayoutStore = create<LayoutState>()(
         }
 
         const newLayout = { ...layout, grid: newGrid };
-        const newHistory = pushHistory(get().history, newLayout);
+        const newHistory = pushHistory(get().history, layout);
         set({
           currentLayout: newLayout,
           history: newHistory,
@@ -505,7 +543,7 @@ export const useLayoutStore = create<LayoutState>()(
           if (newGrid[y]?.[x] !== 'void') newGrid[y][x] = null;
         }
         const newLayout = { ...currentLayout, grid: newGrid };
-        const newHistory = pushHistory(get().history, newLayout);
+        const newHistory = pushHistory(get().history, currentLayout);
         set({
           currentLayout: newLayout,
           history: newHistory,
@@ -524,19 +562,28 @@ export const useLayoutStore = create<LayoutState>()(
       },
 
       loadLayout: (layout) => {
-        const newHistory = pushHistory(get().history, layout);
+        const current = get().currentLayout;
+        const newHistory = current
+          ? pushHistory(get().history, current)
+          : get().history;
         set({ currentLayout: layout, settings: layout.settings, history: newHistory, canUndo: canUndo(newHistory), canRedo: canRedo(newHistory) });
       },
 
       loadPreset: (layout) => {
-        const newHistory = pushHistory(get().history, layout);
+        const current = get().currentLayout;
+        const newHistory = current
+          ? pushHistory(get().history, current)
+          : get().history;
         set({ currentLayout: layout, settings: layout.settings, history: newHistory, canUndo: canUndo(newHistory), canRedo: canRedo(newHistory) });
       },
 
       newLayout: () => {
         const { settings } = get();
         const layout = createInitialLayout(settings);
-        const newHistory = pushHistory(get().history, layout);
+        const current = get().currentLayout;
+        const newHistory = current
+          ? pushHistory(get().history, current)
+          : get().history;
         set({ currentLayout: layout, selectedIssueId: null, history: newHistory, canUndo: canUndo(newHistory), canRedo: canRedo(newHistory) });
       },
 

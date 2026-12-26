@@ -111,8 +111,8 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
   });
 
   // Click-to-cell mapping: clicking a cell paints it, dragging paints multiple cells
-  test('paint cells by click and drag', async ({ page }) => {
-    await page.setViewportSize({ width: 1600, height: 900 });
+  test('paint cells by click and drag leaves no gaps', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 1200 });
     await page.selectOption('select', 'preset-hope');
     await page.waitForSelector('[data-cell]', { timeout: 10000 });
 
@@ -120,43 +120,66 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
     await page.click('button:has-text("Sleep")');
     await expect(page.locator('button:has-text("Sleep")')).toHaveClass(/border-space-accent/);
 
+    const cellCenter = async (x: number, y: number) => {
+      const el = page.locator(`[data-cell="${x},${y}"]`).first();
+      await el.scrollIntoViewIfNeeded();
+      const b = await el.boundingBox();
+      if (!b) throw new Error(`Cell ${x},${y} not found`);
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+
+    // React listens to pointer events, so simulate the drag with real PointerEvents
+    // (page.mouse would synthesize mouse events that React does not see).
     const grid = page.locator('[data-grid="inner"]');
-    const box = await grid.boundingBox();
-    if (!box) throw new Error('Grid not found');
+    const pointer = (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number) =>
+      grid.dispatchEvent(type, {
+        pointerId: 1,
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+        pointerType: 'mouse',
+        primary: true,
+        pressure: 0,
+        width: 1,
+        height: 1,
+      });
 
-    // Click a cell in an empty area (center-left of grid)
-    const clickX = box.x + box.width * 0.3;
-    const clickY = box.y + box.height * 0.5;
+    const sleepColor = '74, 144, 217'; // sleep = #4a90d9; hovered cells are rgba(...,0.5)
+    const paintedInRow = async (y: number, x0: number, x1: number) =>
+      page.evaluate(
+        ({ y, x0, x1, color }) => {
+          const cells = document.querySelectorAll<HTMLElement>('[data-cell]');
+          let count = 0;
+          for (const cell of cells) {
+            const [cx, cy] = cell.dataset.cell!.split(',').map(Number);
+            if (cy === y && cx >= x0 && cx <= x1 && cell.style.backgroundColor.includes(color)) {
+              count++;
+            }
+          }
+          return count;
+        },
+        { y, x0, x1, color: sleepColor }
+      );
 
-    await page.mouse.click(clickX, clickY);
+    // Drag 10 cells with steps: 1 (endpoints only) - Bresenham line-fill must cover every cell.
+    {
+      const start = await cellCenter(4, 15);
+      const end = await cellCenter(13, 15);
+      await pointer('pointerdown', start.x, start.y);
+      await pointer('pointermove', end.x, end.y);
+      await pointer('pointerup', end.x, end.y);
+      expect(await paintedInRow(15, 4, 13)).toBe(10);
+    }
 
-    // Verify at least one cell changed color (sleep color)
-    const sleepColor = 'rgb(74, 144, 217)';
-    const paintedCountBefore = await page.evaluate((color) => {
-      const cells = document.querySelectorAll('[data-cell]');
-      let count = 0;
-      for (const cell of cells) {
-        if (window.getComputedStyle(cell).backgroundColor === color) count++;
-      }
-      return count;
-    }, sleepColor);
-    expect(paintedCountBefore).toBeGreaterThan(0);
-
-    // Drag across multiple cells
-    await page.mouse.move(clickX, clickY);
-    await page.mouse.down();
-    await page.mouse.move(clickX + 60, clickY + 30); // drag ~2 cells
-    await page.mouse.up();
-
-    // Verify more cells are painted
-    const paintedCountAfter = await page.evaluate((color) => {
-      const cells = document.querySelectorAll('[data-cell]');
-      let count = 0;
-      for (const cell of cells) {
-        if (window.getComputedStyle(cell).backgroundColor === color) count++;
-      }
-      return count;
-    }, sleepColor);
-    expect(paintedCountAfter).toBeGreaterThan(paintedCountBefore);
+    // Drag 15 cells (big jump) with steps: 1 - Bresenham line-fill must cover every cell.
+    {
+      const start = await cellCenter(4, 15);
+      const end = await cellCenter(18, 15);
+      await pointer('pointerdown', start.x, start.y);
+      await pointer('pointermove', end.x, end.y);
+      await pointer('pointerup', end.x, end.y);
+      expect(await paintedInRow(15, 4, 18)).toBe(15);
+    }
   });
 });
