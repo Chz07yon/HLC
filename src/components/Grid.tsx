@@ -5,13 +5,30 @@ import { calculateStats, clientToCell } from '../utils/gridUtils';
 import { useCallback, useRef, useMemo, useEffect, memo } from 'react';
 
 const TOOL_LABELS: Record<string, string> = {
-  paint: 'Brush',
-  erase: 'Eraser',
+  brush: 'Brush',
+  rectangle: 'Rectangle',
+  fill: 'Fill',
+  line: 'Line',
+  eraser: 'Eraser',
+  select: 'Select',
 };
 
 const TOOL_SHORTCUTS: Record<string, string> = {
-  paint: 'B',
-  erase: 'E',
+  brush: 'B',
+  rectangle: 'R',
+  fill: 'F',
+  line: 'L',
+  eraser: 'E',
+  select: 'V',
+};
+
+const TOOL_CURSORS: Record<string, string> = {
+  brush: 'crosshair',
+  rectangle: 'crosshair',
+  fill: 'crosshair',
+  line: 'crosshair',
+  eraser: 'crosshair',
+  select: 'crosshair',
 };
 
 interface GridCellHoverProps {
@@ -20,10 +37,12 @@ interface GridCellHoverProps {
   zone: ZoneType | null | 'void';
   hovered: boolean;
   selectedZone: ZoneType | null;
+  selected: boolean;
 }
 
 const GridCellHover = memo(function GridCellHover({ x, y, zone, hovered, selectedZone }: GridCellHoverProps) {
   const highlightedCells = useLayoutStore((state) => state.highlightedCells);
+  const selectedCells = useLayoutStore((state) => state.selectedCells);
   const isVoid = zone === 'void';
 
   let backgroundColor: string;
@@ -44,7 +63,8 @@ const GridCellHover = memo(function GridCellHover({ x, y, zone, hovered, selecte
     label = ZONE_LABELS.null;
   }
 
-  const isSelected = selectedZone && zone === selectedZone;
+  const isSelectedCell = selectedCells.has(`${x},${y}`);
+  const isSelectedZone = selectedZone && zone === selectedZone;
   const isHighlighted = highlightedCells.has(`${y},${x}`);
 
   return (
@@ -53,7 +73,8 @@ const GridCellHover = memo(function GridCellHover({ x, y, zone, hovered, selecte
         isVoid
           ? 'cursor-not-allowed opacity-50'
           : 'cursor-crosshair'
-      } ${isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-space-bg' : ''}${
+      } ${isSelectedCell ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-space-bg' : ''}${
+        isSelectedZone ? 'ring-2 ring-white ring-offset-2 ring-offset-space-bg' : ''}${
         isHighlighted ? 'ring-2 ring-yellow-500 ring-offset-2 ring-offset-space-bg' : ''
       }`}
       style={{
@@ -101,6 +122,7 @@ function Toolbar({ tool, zone }: ToolbarProps) {
   const label = TOOL_LABELS[tool] || tool;
   const shortcut = TOOL_SHORTCUTS[tool] || '';
   const zoneName = zone ? zone.charAt(0).toUpperCase() + zone.slice(1) : 'Eraser';
+  const color = ZONE_COLORS[zone ?? 'null'];
 
   return (
     <div className="absolute -top-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 px-3 py-2 bg-space-card border border-space-border rounded-lg shadow-lg z-20">
@@ -110,7 +132,7 @@ function Toolbar({ tool, zone }: ToolbarProps) {
       </div>
       <div className="flex items-center gap-2">
         <span className="text-xs text-gray-400">Zone:</span>
-        <span className="px-2 py-0.5 rounded text-xs font-mono" style={{ backgroundColor: ZONE_COLORS[zone ?? 'null'], color: '#fff' }}>
+        <span className="px-2 py-0.5 rounded text-xs font-mono" style={{ backgroundColor: color, color: '#fff' }}>
           {zoneName}
         </span>
       </div>
@@ -129,6 +151,13 @@ export function Grid() {
     hoveredCell,
     setHoveredCell,
     clearHoveredCell,
+    currentTool,
+    setCurrentTool,
+    selectedCells,
+    setSelectedCells,
+    clearSelection,
+    setSelectedZone,
+    deleteSelectedCells,
   } = useLayoutStore();
 
   // Ref to the inner grid element (the cells container), NOT the padded wrapper.
@@ -171,7 +200,9 @@ export function Grid() {
       if (!gridRef.current || !currentLayout) return null;
       const rect = gridRef.current.getBoundingClientRect();
       return clientToCell(rect, e.clientX, e.clientY, CELL_SIZE, bounds);
-    }, [bounds, currentLayout]);
+    },
+    [bounds, currentLayout]
+  );
 
   // Debounced continue painting - batches rapid pointer moves
   const debouncedContinuePainting = useCallback(
@@ -200,6 +231,53 @@ export function Grid() {
     };
   }, []);
 
+  // Keyboard shortcuts
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'b') setCurrentTool('brush');
+    else if (e.key === 'r') setCurrentTool('rectangle');
+    else if (e.key === 'f') setCurrentTool('fill');
+    else if (e.key === 'l') setCurrentTool('line');
+    else if (e.key === 'e') setCurrentTool('eraser');
+    else if (e.key === 'v') setCurrentTool('select');
+    else if (e.key === 'Escape') clearSelection();
+    else if (e.key === 'Delete' || e.key === 'Backspace') {
+      deleteSelectedCells();
+    } else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      const { currentLayout: cl } = useLayoutStore.getState();
+      if (cl) {
+        const cells: [number, number][] = [];
+        for (let yy = 0; yy < cl.grid.length; yy++) {
+          for (let xx = 0; xx < cl.grid[yy].length; xx++) {
+            if (cl.grid[yy][xx] !== 'void' && cl.grid[yy][xx] !== null) {
+              cells.push([xx, yy]);
+            }
+          }
+        }
+        setSelectedCells(cells);
+      }
+    } else if (e.key >= '1' && e.key <= '9') {
+      const zoneMap: Record<string, ZoneType> = {
+        '1': 'sleep',
+        '2': 'exercise',
+        '3': 'hygiene',
+        '4': 'food',
+        '5': 'work',
+        '6': 'medical',
+        '7': 'storage',
+        '8': 'exit',
+        '9': 'eclss',
+      };
+      const zone = zoneMap[e.key];
+      if (zone) setSelectedZone(zone);
+    }
+  };
+
+  useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedZone, setSelectedCells, setCurrentTool, clearSelection, deleteSelectedCells, setSelectedZone]);
+
   if (!currentLayout) {
     return (
       <div className="flex-1 flex items-center justify-center bg-space-bg">
@@ -216,12 +294,16 @@ export function Grid() {
     const cell = getCellFromEvent(e);
     if (!cell) return;
 
-    if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
+    if (currentTool === 'select') {
+      setSelectedCells([[cell.x, cell.y]]);
+    } else {
+      if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
 
-    const action = selectedZone ? 'paint' : 'erase';
-    startPainting(cell.x, cell.y, action);
+      const action = selectedZone ? 'paint' : 'erase';
+      startPainting(cell.x, cell.y, action);
 
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -249,6 +331,7 @@ export function Grid() {
       debounceTimeoutRef.current = null;
     }
     stopPainting();
+    clearSelection();
     (e.target as HTMLElement).releasePointerCapture(e.pointerId);
   };
 
@@ -277,8 +360,7 @@ export function Grid() {
     clearCell(cell.x, cell.y);
   };
 
-  // Determine cursor style based on tool and hover state
-  const cursorStyle = isPainting ? 'crosshair' : selectedZone ? 'crosshair' : 'crosshair';
+  const cursorStyle = TOOL_CURSORS[currentTool] || 'crosshair';
 
   return (
     <div className="flex-1 flex flex-col bg-space-bg overflow-auto">
@@ -349,6 +431,7 @@ export function Grid() {
                 return null;
               }
               const isHovered = hoveredCell?.x === x && hoveredCell?.y === y;
+              const isSelectedCell = selectedCells.has(`${x},${y}`);
               return (
                 <GridCellHover
                   key={`${x},${y}`}
@@ -357,6 +440,7 @@ export function Grid() {
                   zone={zone}
                   hovered={isHovered}
                   selectedZone={selectedZone}
+                  selected={isSelectedCell}
                 />
               );
             })
@@ -366,7 +450,7 @@ export function Grid() {
         <div className="absolute inset-0 pointer-events-none border border-space-border/50" />
       </div>
 
-      <Toolbar tool={selectedZone ? 'paint' : 'erase'} zone={selectedZone} />
+      <Toolbar tool={currentTool} zone={selectedZone} />
 
       <Legend zoneCounts={zoneCounts} totalCells={totalCells} />
     </div>

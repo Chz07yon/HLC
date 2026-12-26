@@ -54,12 +54,42 @@ interface LayoutState {
   setHoveredCell: (x: number, y: number) => void;
   clearHoveredCell: () => void;
 
+  // Editor tools
+  currentTool: 'brush' | 'rectangle' | 'fill' | 'line' | 'eraser' | 'select';
+  selectedCells: Set<string>;
+  paintStartCell: { x: number; y: number } | null;
+  setCurrentTool: (tool: 'brush' | 'rectangle' | 'fill' | 'line' | 'eraser' | 'select') => void;
+  setSelectedCells: (cells: [number, number][]) => void;
+  clearSelection: () => void;
+  fillRectangle: (
+    layout: Layout,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    zone: ZoneType | null | 'void'
+  ) => void;
+  floodFill: (
+    layout: Layout,
+    x: number,
+    y: number,
+    zone: ZoneType | null | 'void'
+  ) => void;
+  drawLine: (
+    layout: Layout,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    zone: ZoneType | null | 'void'
+  ) => void;
+
   // Actions
   setSettings: (settings: Partial<Settings>) => void;
   updateRulesConfig: (config: Partial<RulesConfigOverride>) => void;
   setRulesConfig: (config: Partial<RulesConfigOverride>) => void;
   resetRulesConfig: () => void;
-  paintCell: (x: number, y: number) => void;
+  paintCell: (x: number, y: number, zone: ZoneType | null | 'void') => void;
   clearCell: (x: number, y: number) => void;
   resetGrid: () => void;
   setSelectedZone: (zone: ZoneType | null) => void;
@@ -73,6 +103,8 @@ interface LayoutState {
   duplicateSavedLayout: (id: string) => void;
   exportCurrentLayout: () => string;
   importLayoutFromJson: (json: string) => SavedLayout | null;
+  selectAllCells: () => void;
+  deleteSelectedCells: () => void;
   startPainting: (x: number, y: number, action: 'paint' | 'erase') => void;
   continuePainting: (x: number, y: number) => void;
   stopPainting: () => void;
@@ -126,6 +158,14 @@ export const useLayoutStore = create<LayoutState>()(
       hoveredCell: null,
       setHoveredCell: (x, y) => set({ hoveredCell: { x, y } }),
       clearHoveredCell: () => set({ hoveredCell: null }),
+
+      // Editor tools
+      currentTool: 'brush',
+      selectedCells: new Set<string>(),
+      paintStartCell: null,
+      setCurrentTool: (tool: 'brush' | 'rectangle' | 'fill' | 'line' | 'eraser' | 'select') => set({ currentTool: tool }),
+      setSelectedCells: (cells) => set({ selectedCells: new Set(cells.map(([x, y]) => `${x},${y}`)) }),
+      clearSelection: () => set({ selectedCells: new Set() }),
 
       refreshSavedLayouts: () => {
         set({ savedLayouts: getSavedLayouts() });
@@ -272,14 +312,14 @@ export const useLayoutStore = create<LayoutState>()(
         }));
       },
 
-      paintCell: (x, y) => {
-        const { currentLayout, selectedZone } = get();
-        if (!currentLayout || !selectedZone) return;
+      paintCell: (x, y, zone) => {
+        const { currentLayout } = get();
+        if (!currentLayout) return;
 
         const newGrid = currentLayout.grid.map((row, rowIndex) =>
           row.map((cell, colIndex) => {
             if (colIndex === x && rowIndex === y && cell !== 'void') {
-              return selectedZone;
+              return zone;
             }
             return cell;
           })
@@ -336,9 +376,144 @@ export const useLayoutStore = create<LayoutState>()(
         });
       },
 
+      fillRectangle: (layout, x1, y1, x2, y2, zone) => {
+        if (!layout) return;
+        const newGrid = layout.grid.map((row) => [...row]);
+        const minX = Math.min(x1, x2);
+        const maxX = Math.max(x1, x2);
+        const minY = Math.min(y1, y2);
+        const maxY = Math.max(y1, y2);
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            if (newGrid[y]?.[x] !== 'void') {
+              newGrid[y][x] = zone;
+            }
+          }
+        }
+        const newLayout = { ...layout, grid: newGrid };
+        const newHistory = pushHistory(get().history, newLayout);
+        set({
+          currentLayout: newLayout,
+          history: newHistory,
+          canUndo: canUndo(newHistory),
+          canRedo: canRedo(newHistory),
+        });
+      },
+
+      floodFill: (layout, x, y, zone) => {
+        const targetZone = layout.grid[y]?.[x];
+        if (targetZone === zone || targetZone === 'void') return;
+
+        const newGrid = layout.grid.map((row) => [...row]);
+        const visited = new Set<string>();
+        const queue: [number, number][] = [[x, y]];
+
+        while (queue.length > 0) {
+          const [cx, cy] = queue.shift()!;
+          const key = `${cx},${cy}`;
+          if (visited.has(key)) continue;
+          visited.add(key);
+          if (layout.grid[cy]?.[cx] !== targetZone) continue;
+          newGrid[cy][cx] = zone;
+          for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (
+              nx >= 0 &&
+              nx < layout.grid[0]?.length &&
+              ny >= 0 &&
+              ny < layout.grid.length &&
+              layout.grid[ny]?.[nx] === targetZone
+            ) {
+              queue.push([nx, ny]);
+            }
+          }
+        }
+
+        const newLayout = { ...layout, grid: newGrid };
+        const newHistory = pushHistory(get().history, newLayout);
+        set({
+          currentLayout: newLayout,
+          history: newHistory,
+          canUndo: canUndo(newHistory),
+          canRedo: canRedo(newHistory),
+        });
+      },
+
+      drawLine: (layout, x1, y1, x2, y2, zone) => {
+        if (!layout) return;
+
+        const newGrid = layout.grid.map((row) => [...row]);
+        const dx = Math.abs(x2 - x1);
+        const dy = Math.abs(y2 - y1);
+        const sx = x1 < x2 ? 1 : -1;
+        const sy = y1 < y2 ? 1 : -1;
+        let err = dx - dy;
+
+        let cx = x1;
+        let cy = y1;
+        while (true) {
+          if (newGrid[cy]?.[cx] !== 'void') {
+            newGrid[cy][cx] = zone;
+          }
+          if (cx === x2 && cy === y2) break;
+          const e2 = 2 * err;
+          if (e2 > -dy) {
+            err -= dy;
+            cx += sx;
+          }
+          if (e2 < dx) {
+            err += dx;
+            cy += sy;
+          }
+        }
+
+        const newLayout = { ...layout, grid: newGrid };
+        const newHistory = pushHistory(get().history, newLayout);
+        set({
+          currentLayout: newLayout,
+          history: newHistory,
+          canUndo: canUndo(newHistory),
+          canRedo: canRedo(newHistory),
+        });
+      },
+
       setSelectedZone: (zone) => set({ selectedZone: zone }),
 
       setSelectedIssue: (id) => set({ selectedIssueId: id }),
+
+      selectAllCells: () => {
+        const { currentLayout } = get();
+        if (!currentLayout) return;
+        const cells: [number, number][] = [];
+        for (let y = 0; y < currentLayout.grid.length; y++) {
+          for (let x = 0; x < currentLayout.grid[y].length; x++) {
+            if (currentLayout.grid[y][x] !== 'void' && currentLayout.grid[y][x] !== null) {
+              cells.push([x, y]);
+            }
+          }
+        }
+        set({ selectedCells: new Set(cells.map(([xx, yy]) => `${xx},${yy}`)) });
+      },
+
+      deleteSelectedCells: () => {
+        const { currentLayout } = get();
+        if (!currentLayout) return;
+        const newGrid = currentLayout.grid.map((row) => [...row]);
+        for (const key of get().selectedCells) {
+          const [x, y] = key.split(',').map(Number);
+          if (newGrid[y]?.[x] !== 'void') newGrid[y][x] = null;
+        }
+        const newLayout = { ...currentLayout, grid: newGrid };
+        const newHistory = pushHistory(get().history, newLayout);
+        set({
+          currentLayout: newLayout,
+          history: newHistory,
+          canUndo: canUndo(newHistory),
+          canRedo: canRedo(newHistory),
+          selectedCells: new Set(),
+        });
+      },
 
       saveCurrentLayout: (name) => {
         const { currentLayout } = get();
@@ -405,25 +580,47 @@ export const useLayoutStore = create<LayoutState>()(
       },
 
       startPainting: (x, y, action) => {
-        const { selectedZone } = get();
-        if (action === 'paint' && !selectedZone) return;
+        const { currentLayout, selectedZone, currentTool } = get();
+        if (!currentLayout) return;
+        if (action === 'paint' && !selectedZone && currentTool !== 'fill') return;
 
-        set({ isPainting: true, paintAction: action });
-        if (action === 'paint') {
-          get().paintCell(x, y);
-        } else {
+        set({ isPainting: true, paintAction: action, paintStartCell: { x, y } });
+
+        if (action === 'paint' && selectedZone) {
+          get().paintCell(x, y, selectedZone);
+        } else if (action === 'erase') {
           get().clearCell(x, y);
+        } else if (currentTool === 'fill') {
+          get().floodFill(currentLayout, x, y, selectedZone ?? null);
         }
       },
 
       continuePainting: (x, y) => {
-        const { isPainting, paintAction } = get();
+        const { isPainting, paintAction, currentTool, paintStartCell, selectedZone } = get();
         if (!isPainting || !paintAction) return;
 
-        if (paintAction === 'paint') {
-          get().paintCell(x, y);
-        } else {
+        if (currentTool === 'brush' && paintAction === 'paint' && selectedZone) {
+          get().paintCell(x, y, selectedZone);
+        } else if (currentTool === 'eraser' && paintAction === 'erase') {
           get().clearCell(x, y);
+        } else if (currentTool === 'rectangle' && paintAction === 'paint' && selectedZone && paintStartCell) {
+          const { currentLayout } = get();
+          if (currentLayout) get().fillRectangle(currentLayout, paintStartCell.x, paintStartCell.y, x, y, selectedZone);
+        } else if (currentTool === 'line' && paintAction === 'paint' && selectedZone && paintStartCell) {
+          const { currentLayout } = get();
+          if (currentLayout) get().drawLine(currentLayout, paintStartCell.x, paintStartCell.y, x, y, selectedZone);
+        } else if (currentTool === 'select' && paintAction === 'paint' && paintStartCell) {
+          const cells: [number, number][] = [];
+          const minX = Math.min(paintStartCell.x, x);
+          const maxX = Math.max(paintStartCell.x, x);
+          const minY = Math.min(paintStartCell.y, y);
+          const maxY = Math.max(paintStartCell.y, y);
+          for (let yy = minY; yy <= maxY; yy++) {
+            for (let xx = minX; xx <= maxX; xx++) {
+              cells.push([xx, yy]);
+            }
+          }
+          set({ selectedCells: new Set(cells.map(([xx, yy]) => `${xx},${yy}`)) });
         }
       },
 
