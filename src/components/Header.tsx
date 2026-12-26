@@ -12,21 +12,23 @@ export function Header({ onExportReport }: HeaderProps) {
     currentLayout,
     theme,
     toggleTheme,
+    closeRulesEditor,
   } = useLayoutStore();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
 
-  const handleKeyDown = (e: KeyboardEvent) => {
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
     // Escape closes modals
     if (e.key === 'Escape') {
-      // TODO: close modals
+      closeRulesEditor();
+      window.dispatchEvent(new CustomEvent('close-modals'));
     }
-  };
+  }, [closeRulesEditor]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [handleKeyDown]);
 
   const hideToast = useCallback(() => {
     setToastMessage(null);

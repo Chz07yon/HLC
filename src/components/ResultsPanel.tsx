@@ -33,6 +33,13 @@ export function ResultsPanel() {
   const [hoveredSuggestionId, setHoveredSuggestionId] = useState<string | null>(null);
   const [appliedSuggestionId, setAppliedSuggestionId] = useState<string | null>(null);
 
+  // Close sources modal on Escape (dispatched from Header)
+  useEffect(() => {
+    const onCloseModals = () => setSourcesModalOpen(false);
+    window.addEventListener('close-modals', onCloseModals);
+    return () => window.removeEventListener('close-modals', onCloseModals);
+  }, []);
+
   // Compute exit cells for scenario UI
   const exitCells = useMemo(() => {
     if (!currentLayout) return [] as [number, number][];

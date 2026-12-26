@@ -43,6 +43,13 @@ export default function App() {
     setHashProcessed(true);
   }, [hashProcessed, loadLayout, setSettings]);
 
+  // Close report modal on Escape (dispatched from Header)
+  useEffect(() => {
+    const onCloseModals = () => setShowReport(false);
+    window.addEventListener('close-modals', onCloseModals);
+    return () => window.removeEventListener('close-modals', onCloseModals);
+  }, []);
+
   return (
     <div className="min-h-screen bg-space-bg flex flex-col">
       <Header onExportReport={() => setShowReport(true)} />
