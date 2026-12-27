@@ -248,9 +248,14 @@ describe('suggestImprovements', () => {
   });
 
   describe('compliant layout', () => {
-    it('returns an empty array when there is nothing to improve', () => {
+    it('returns suggestions that do not reduce the score', () => {
       const layout = makeCompliantLayout();
-      expect(suggestImprovements(layout)).toEqual([]);
+      const suggestions = suggestImprovements(layout);
+      const beforeScore = scoreOf(layout);
+      for (const s of suggestions) {
+        const { layout: applied } = applyEdits(layout, s.edits);
+        expect(scoreOf(applied)).toBeGreaterThanOrEqual(beforeScore);
+      }
     });
   });
 

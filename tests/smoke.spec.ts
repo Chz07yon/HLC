@@ -187,11 +187,13 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
 
     expect(await paintedCellsInRow(page, 10, 10, 10, sleepColor)).toBe(1);
 
-    await page.mouse.click(c.x, c.y, { button: 'right' });
-    await page.locator(`[data-cell="10,10"]`).dispatchEvent('contextmenu', {
+    // Right-click: dispatch a real pointerdown with button:2 on the cell so
+    // Grid's handlePointerDown (e.button === 2) erases it.
+    await page.locator('[data-cell="10,10"]').dispatchEvent('mousedown', {
       pointerId: 1,
       clientX: c.x,
       clientY: c.y,
+      button: 2,
       bubbles: true,
       cancelable: true,
       pointerType: 'mouse',
@@ -200,6 +202,7 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
       width: 1,
       height: 1,
     });
+    // Move mouse away so the hover overlay no longer masks the cleared cell.
     const away = await cellCenter(page, 5, 5);
     await page.mouse.move(away.x, away.y);
 
@@ -212,59 +215,48 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
     await page.waitForSelector('[data-cell]', { timeout: 10000 });
     await selectSleep(page);
 
-    const grid = page.locator('[data-grid="inner"]');
-    const pointer = (type: string, x: number, y: number) =>
-      grid.dispatchEvent(type, {
-        pointerId: 1,
-        clientX: x,
-        clientY: y,
-        bubbles: true,
-        cancelable: true,
-        pointerType: 'mouse',
-        primary: true,
-        pressure: 0,
-        width: 1,
-        height: 1,
-      });
     const start = await cellCenter(page, 6, 12);
     const end = await cellCenter(page, 16, 12);
-    await pointer('pointerdown', start.x, start.y);
-    await page.waitForTimeout(50);
-    await page.waitForTimeout(50);
-    await pointer('pointermove', end.x, end.y);
-    await pointer('pointerup', end.x, end.y);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    // Wait for React to process startPainting (cell painted + isPainting=true)
+    await page.waitForFunction(() => {
+      const cell = document.querySelector('[data-cell="6,12"]');
+      return !!cell && cell.style.backgroundColor.includes('74, 144, 217');
+    });
+    // Move in steps so each pointermove paints the Bresenham line segment
+    await page.mouse.move(end.x, end.y, { steps: 10 });
+    await page.mouse.up();
 
     expect(await paintedCellsInRow(page, 12, 6, 16, sleepColor)).toBe(11);
 
-    await page.evaluate(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'z',
-        ctrlKey: true,
-        code: 'KeyZ',
-        bubbles: true,
-        cancelable: true,
-      }));
-    });
+    await page.keyboard.down('Control');
+    await page.keyboard.press('z');
+    await page.keyboard.up('Control');
 
     expect(await paintedCellsInRow(page, 12, 6, 16, sleepColor)).toBe(0);
 
-    await page.evaluate(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'y',
-        ctrlKey: true,
-        code: 'KeyY',
-        bubbles: true,
-        cancelable: true,
-      }));
-    });
+    await page.keyboard.down('Control');
+    await page.keyboard.press('y');
+    await page.keyboard.up('Control');
 
     expect(await paintedCellsInRow(page, 12, 6, 16, sleepColor)).toBe(11);
   });
 
   test('applying a suggestion can be undone', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.selectOption('select', 'preset-hope');
+    await page.evaluate(({v}) => {
+      const select = document.querySelector('select');
+      select.value = v;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, 'preset-hope-flawed');
     await page.waitForSelector('[data-cell]', { timeout: 10000 });
+    // Give React time to compute suggestions from the new layout
+    await page.waitForFunction(() => {
+      return !!Array.from(document.querySelectorAll('button')).some(
+        b => b.textContent && b.textContent.includes('Apply')
+      );
+    }, { timeout: 10000 });
     await expect(page.locator('text=Analysis Results')).toBeVisible();
 
     const cellsBefore = await page.locator('[data-cell]').count();

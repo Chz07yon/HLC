@@ -211,7 +211,16 @@ export function Grid() {
     );
   }
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
+    // Right-click erases the cell under the pointer.
+    if (e.button === 2) {
+      const cell = getCellFromEvent(e);
+      if (!cell) return;
+      if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
+      const { clearCell } = useLayoutStore.getState();
+      clearCell(cell.x, cell.y);
+      return;
+    }
     if (e.button !== 0) return;
     const cell = getCellFromEvent(e);
     if (!cell) return;
@@ -229,7 +238,7 @@ export function Grid() {
       lastPaintedCellRef.current = cell;
       strokeCellsRef.current = new Set([`${cell.x},${cell.y}`]);
 
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      (e.target as HTMLElement).setPointerCapture((e as React.PointerEvent<HTMLDivElement>).pointerId);
     }
   };
 
@@ -238,7 +247,10 @@ export function Grid() {
     if (cell) {
       setHoveredCell(cell.x, cell.y);
     }
-    if (!isPainting) return;
+    // Read isPainting from the store (not the closure) because React batches
+    // the state update from startPainting; a pointermove fired immediately
+    // after pointerdown would otherwise see a stale isPainting === false.
+    if (!useLayoutStore.getState().isPainting) return;
     if (!cell) return;
 
     // Brush strokes fill every cell on the line from the last painted cell to
@@ -346,6 +358,7 @@ export function Grid() {
       <div
         className="relative flex-1 flex items-center justify-center p-4 touch-none"
         onPointerDown={handlePointerDown}
+        onMouseDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerLeave}
