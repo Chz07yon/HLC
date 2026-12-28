@@ -2,7 +2,7 @@
 import { useDemoTour } from '../hooks/useDemoTour';
 import { SHAPES, ZONE_TYPES, CREW_SIZE_RANGE, GRID_DIMENSION_RANGE, MISSION_DAYS_RANGE, MISSION_PRESETS, MISSION_PRESETS_DEFINED, type MissionPreset, type SavedLayout } from '../types';
 import { ZONE_COLORS, ZONE_ICONS } from '../constants';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 export function Sidebar() {
   const {
@@ -26,6 +26,7 @@ export function Sidebar() {
   const { startDemo } = useDemoTour();
 
   const importInput = useRef<HTMLInputElement>(null);
+  const [selectedPreset, setSelectedPreset] = useState<string>("");
 
   const handleShapeChange = (shape: typeof settings.shape) => {
     setSettings({ shape });
@@ -160,18 +161,20 @@ export function Sidebar() {
                 Mission Presets (Inspired By)
               </label>
               <select
-                value={""}
+                data-testid="preset-select"
+                value={selectedPreset}
                 onChange={(e) => {
                   const presetId = e.target.value;
+                  setSelectedPreset(presetId);
                   if (presetId) {
                     const preset = MISSION_PRESETS_DEFINED.find(p => p.id === presetId);
                     if (preset) handleMissionPresetLoad(preset);
+                    setSelectedPreset("");
                   }
-                  e.target.value = "";
                 }}
                 className="w-full bg-space-bg border border-space-border rounded px-3 py-2 text-white focus:outline-none focus:border-space-accent mb-2 text-xs"
               >
-                <option value="" disabled selected>Select a mission preset...</option>
+                <option value="">Select a mission preset...</option>
                 {MISSION_PRESETS_DEFINED.map((preset) => (
                   <option key={preset.id} value={preset.id}>
                     {preset.name} ({preset.crewSize} crew, {preset.missionDays}d, {preset.shape})

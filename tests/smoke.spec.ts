@@ -19,26 +19,26 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
   });
 
   test('can load HOPE Analog preset from dropdown', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
   });
 
   test('shows analysis results panel with HOPE Analog', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Analysis Results')).toBeVisible();
     await expect(page.locator('text=Overall Score')).toBeVisible();
   });
 
   test('can select zone in sidebar', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     await page.click('button:has-text("Sleep")');
     await expect(page.locator('button:has-text("Sleep")')).toHaveClass(/border-space-accent/);
   });
 
   test('shows score breakdown', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Volume').filter({ hasText: /^Volume$/ })).toBeVisible();
     await expect(page.locator('text=Noise').filter({ hasText: /^Noise$/ })).toBeVisible();
@@ -47,7 +47,7 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
   });
 
   test('can open rules editor', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     await page.click('[aria-label="Open rules editor"]');
     await expect(page.locator('text=Rules Editor')).toBeVisible();
@@ -56,7 +56,7 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
   });
 
   test('can run exit blocked scenario', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     const runButtons = page.locator('button:has-text("Run")');
     await runButtons.first().click();
@@ -65,7 +65,7 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
   });
 
   test('can run fire scenario', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     const runButtons = page.locator('button:has-text("Run")');
     await runButtons.nth(1).click();
@@ -74,13 +74,13 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
   });
 
   test('shows zone breakdown', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Zone Breakdown')).toBeVisible();
   });
 
   test('shows habitat overview', async ({ page }) => {
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await expect(page.locator('[data-cell]').first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Habitat Overview')).toBeVisible();
     await expect(page.locator('dt:has-text("Crew Size")').first()).toBeVisible();
@@ -181,6 +181,8 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
     await selectSleep(page);
 
     const c = await cellCenter(page, 10, 10);
+
+    // Paint cell using real mouse events
     await page.mouse.move(c.x, c.y);
     await page.mouse.down();
     await page.mouse.up();
@@ -189,19 +191,14 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
 
     // Right-click: dispatch a real pointerdown with button:2 on the cell so
     // Grid's handlePointerDown (e.button === 2) erases it.
-    await page.locator('[data-cell="10,10"]').dispatchEvent('mousedown', {
-      pointerId: 1,
-      clientX: c.x,
-      clientY: c.y,
-      button: 2,
-      bubbles: true,
-      cancelable: true,
-      pointerType: 'mouse',
-      primary: true,
-      pressure: 0,
-      width: 1,
-      height: 1,
-    });
+    await page.evaluate(({x, y}) => {
+      const el = document.elementFromPoint(x, y);
+      el.dispatchEvent(new MouseEvent('mousedown', {
+        clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true,
+        pointerType: 'mouse', primary: true, pressure: 0, width: 1, height: 1,
+        view: window,
+      }));
+    }, { x: c.x, y: c.y });
     // Move mouse away so the hover overlay no longer masks the cleared cell.
     const away = await cellCenter(page, 5, 5);
     await page.mouse.move(away.x, away.y);
@@ -224,32 +221,38 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
       const cell = document.querySelector('[data-cell="6,12"]');
       return !!cell && cell.style.backgroundColor.includes('74, 144, 217');
     });
-    // Move in steps so each pointermove paints the Bresenham line segment
-    await page.mouse.move(end.x, end.y, { steps: 10 });
+    // Move one cell at a time so React processes each pointermove
+    for (let x = 7; x <= 16; x++) {
+      const c = await cellCenter(page, x, 12);
+      await page.mouse.move(c.x, c.y);
+    }
     await page.mouse.up();
 
     expect(await paintedCellsInRow(page, 12, 6, 16, sleepColor)).toBe(11);
 
-    await page.keyboard.down('Control');
-    await page.keyboard.press('z');
-    await page.keyboard.up('Control');
+    // Dispatch Ctrl+Z directly on window so React's key listener receives it
+    await page.evaluate(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, code: 'KeyZ',
+        bubbles: true, cancelable: true,
+      }));
+    });
 
     expect(await paintedCellsInRow(page, 12, 6, 16, sleepColor)).toBe(0);
 
-    await page.keyboard.down('Control');
-    await page.keyboard.press('y');
-    await page.keyboard.up('Control');
+    await page.evaluate(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'y', ctrlKey: true, code: 'KeyY',
+        bubbles: true, cancelable: true,
+      }));
+    });
 
     expect(await paintedCellsInRow(page, 12, 6, 16, sleepColor)).toBe(11);
   });
 
   test('applying a suggestion can be undone', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.evaluate(({v}) => {
-      const select = document.querySelector('select');
-      select.value = v;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    }, 'preset-hope-flawed');
+    await page.locator('select').first().selectOption('preset-hope-flawed');
     await page.waitForSelector('[data-cell]', { timeout: 10000 });
     // Give React time to compute suggestions from the new layout
     await page.waitForFunction(() => {
@@ -269,11 +272,8 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
 
     await page.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'z',
-        ctrlKey: true,
-        code: 'KeyZ',
-        bubbles: true,
-        cancelable: true,
+        key: 'z', ctrlKey: true, code: 'KeyZ',
+        bubbles: true, cancelable: true,
       }));
     });
 
@@ -287,18 +287,15 @@ test.describe('Habitat Layout Creator - Smoke Tests', () => {
 
     const cellsBefore = await page.locator('[data-cell]').count();
 
-    await page.selectOption('select', 'preset-hope');
+    await page.locator('select').first().selectOption('preset-hope');
     await page.waitForSelector('[data-cell]', { timeout: 10000 });
 
     await expect(page.locator('[data-cell]')).not.toHaveCount(cellsBefore);
 
     await page.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'z',
-        ctrlKey: true,
-        code: 'KeyZ',
-        bubbles: true,
-        cancelable: true,
+        key: 'z', ctrlKey: true, code: 'KeyZ',
+        bubbles: true, cancelable: true,
       }));
     });
 

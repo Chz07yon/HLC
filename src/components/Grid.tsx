@@ -94,6 +94,7 @@ const GridCellHover = memo(function GridCellHover({ x, y, zone, hovered, selecte
       }}
       title={isVoid ? 'Void - cannot paint' : `${label} at ${x},${y}`}
       data-cell={`${x},${y}`}
+      data-zone={zone ?? 'null'}
     >
       <span className="text-xs opacity-80 pointer-events-none">{icon}</span>
       {zone && !isVoid && (
@@ -214,6 +215,7 @@ export function Grid() {
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
     // Right-click erases the cell under the pointer.
     if (e.button === 2) {
+      e.preventDefault();
       const cell = getCellFromEvent(e);
       if (!cell) return;
       if (currentLayout.grid[cell.y]?.[cell.x] === 'void') return;
@@ -369,7 +371,7 @@ export function Grid() {
           cursor: cursorStyle,
         }}
       >
-        <div ref={gridRef} data-grid="inner" className="grid gap-0" style={{ gridTemplateColumns: `repeat(${gridWidth}, ${CELL_SIZE}px)`, gridTemplateRows: `repeat(${gridHeight}, ${CELL_SIZE}px)`, width: gridWidth * CELL_SIZE, height: gridHeight * CELL_SIZE }}>
+        <div ref={gridRef} data-testid="grid-inner" data-grid="inner" className="grid gap-0" style={{ gridTemplateColumns: `repeat(${gridWidth}, ${CELL_SIZE}px)`, gridTemplateRows: `repeat(${gridHeight}, ${CELL_SIZE}px)`, width: gridWidth * CELL_SIZE, height: gridHeight * CELL_SIZE }}>
           {currentLayout.grid.map((row, y) =>
             row.map((zone: ZoneType | null | 'void', x) => {
               if (hasContent && (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY)) {

@@ -339,13 +339,8 @@ export const useLayoutStore = create<LayoutState>()(
         );
 
         const newLayout = { ...currentLayout, grid: newGrid };
-        const newHistory = pushHistory(get().history, currentLayout);
-
         set({
           currentLayout: newLayout,
-          history: newHistory,
-          canUndo: canUndo(newHistory),
-          canRedo: canRedo(newHistory),
         });
       },
 
@@ -404,13 +399,8 @@ export const useLayoutStore = create<LayoutState>()(
 
         const newGrid = generateGridFromSettings(settings);
         const newLayout = { ...currentLayout, grid: newGrid };
-        const newHistory = pushHistory(get().history, currentLayout);
-
         set({
           currentLayout: newLayout,
-          history: newHistory,
-          canUndo: canUndo(newHistory),
-          canRedo: canRedo(newHistory),
         });
       },
 
@@ -429,12 +419,8 @@ export const useLayoutStore = create<LayoutState>()(
           }
         }
         const newLayout = { ...layout, grid: newGrid };
-        const newHistory = pushHistory(get().history, layout);
         set({
           currentLayout: newLayout,
-          history: newHistory,
-          canUndo: canUndo(newHistory),
-          canRedo: canRedo(newHistory),
         });
       },
 
@@ -469,12 +455,8 @@ export const useLayoutStore = create<LayoutState>()(
         }
 
         const newLayout = { ...layout, grid: newGrid };
-        const newHistory = pushHistory(get().history, layout);
         set({
           currentLayout: newLayout,
-          history: newHistory,
-          canUndo: canUndo(newHistory),
-          canRedo: canRedo(newHistory),
         });
       },
 
@@ -507,12 +489,8 @@ export const useLayoutStore = create<LayoutState>()(
         }
 
         const newLayout = { ...layout, grid: newGrid };
-        const newHistory = pushHistory(get().history, layout);
         set({
           currentLayout: newLayout,
-          history: newHistory,
-          canUndo: canUndo(newHistory),
-          canRedo: canRedo(newHistory),
         });
       },
 
@@ -631,7 +609,16 @@ export const useLayoutStore = create<LayoutState>()(
         if (!currentLayout) return;
         if (action === 'paint' && !selectedZone && currentTool !== 'fill') return;
 
-        set({ isPainting: true, paintAction: action, paintStartCell: { x, y } });
+        // Push current layout to history before painting (one undo step per stroke)
+        const newHistory = pushHistory(get().history, currentLayout);
+        set({
+          isPainting: true,
+          paintAction: action,
+          paintStartCell: { x, y },
+          history: newHistory,
+          canUndo: canUndo(newHistory),
+          canRedo: canRedo(newHistory),
+        });
 
         if (action === 'paint' && selectedZone) {
           get().paintCell(x, y, selectedZone);
