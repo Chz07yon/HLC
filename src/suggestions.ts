@@ -132,7 +132,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
       const edits: Edit[] = [{ r: best.r, c: best.c, zone: 'exit' }];
       const newLayout = applyEdits(layout, edits);
       const newScore = scoreLayout(newLayout);
-      if (newScore >= currentScore) {
+      if (newScore > currentScore) {
         suggestions.push({
           id: `improve-egress-${best.r}-${best.c}`,
           title: 'Add exit at farthest perimeter cell',
@@ -192,7 +192,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
         ];
         const newLayout = applyEdits(layout, edits);
         const newScore = scoreLayout(newLayout);
-        if (newScore >= currentScore) {
+        if (newScore > currentScore) {
           suggestions.push({
             id: `improve-noise-${sr}-${sc}-${quietest.r}-${quietest.c}`,
             title: `Move ${formatZoneName(nearestNoiseCell.zone)} away from sensitive zone`,
@@ -247,7 +247,7 @@ export function suggestImprovements(layout: Layout): Suggestion[] {
       const edits: Edit[] = cellsToAdd.map(([r, c]) => ({ r, c, zone }));
       const newLayout = applyEdits(layout, edits);
       const newScore = scoreLayout(newLayout);
-      if (newScore >= currentScore) {
+      if (newScore > currentScore) {
         suggestions.push({
           id: `improve-volume-${zone}-${cellsToAdd.length}`,
           title: `Add ${cellsToAdd.length} cell${cellsToAdd.length > 1 ? 's' : ''} to ${formatZoneName(

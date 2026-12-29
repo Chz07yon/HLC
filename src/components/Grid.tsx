@@ -213,6 +213,7 @@ export function Grid() {
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
+    console.log('GRID handlePointerDown called:', e.button, e.type, e.clientX, e.clientY);
     // Right-click erases the cell under the pointer.
     if (e.button === 2) {
       e.preventDefault();
